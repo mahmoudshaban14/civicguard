@@ -13,6 +13,8 @@ UPDATE public.profiles AS p
 SET role = CASE
     WHEN u.email = 'authority-demo@civicguard.test'
         THEN 'department_manager'
+    WHEN p.department_id IS NULL
+        THEN 'citizen'
     ELSE 'employee'
 END
 FROM auth.users AS u
