@@ -79,16 +79,18 @@ function App() {
   const [reportsError, setReportsError] = useState('')
   const [filter, setFilter] = useState('all')
   const [selectedReportIds, setSelectedReportIds] = useState<Set<string>>(() => new Set())
-  const [activePage, setActivePage] = useState<'overview' | 'reports' | 'gis' | 'notifications' | 'users' | 'workorders' | 'settings'>('gis')
+  type ActivePage = 'overview' | 'reports' | 'gis' | 'notifications' | 'users' | 'workorders' | 'settings'
+  const [activePage, setActivePage] = useState<ActivePage>('gis')
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [notificationsLoading, setNotificationsLoading] = useState(false)
   const [notificationsError, setNotificationsError] = useState('')
   const [notificationDropdownOpen, setNotificationDropdownOpen] = useState(false)
-  // Close notification dropdown when navigating between pages
-  useEffect(() => {
+
+  function navigateToPage(page: ActivePage) {
+    setActivePage(page)
     setNotificationDropdownOpen(false)
-  }, [activePage])
+  }
 
   // Initialize and synchronize civicguard-theme (light / dark / system)
   useEffect(() => {
@@ -218,11 +220,11 @@ function App() {
   async function loadReportsFromApi() {
     if (!user || profile?.role !== 'admin') return
 
+    const { data: sessionData } = await supabase.auth.getSession()
     setReportsLoading(true)
     setReportsError('')
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession()
       const token = sessionData.session?.access_token
       if (!token) throw new Error('No valid session token found')
 
@@ -244,7 +246,32 @@ function App() {
   useEffect(() => {
     if (!user || profile?.role !== 'admin') return
 
-    void loadReportsFromApi()
+    let cancelled = false
+    const fetchInitialReports = async () => {
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (cancelled) return
+      setReportsLoading(true)
+      setReportsError('')
+      try {
+        const token = sessionData.session?.access_token
+        if (!token) throw new Error('No valid session token found')
+        const res = await adminApiClient<{ reports: Report[] }>(
+          '/v1/authority/reports?limit=1000',
+          { token },
+        )
+        if (!cancelled) setReports(res.reports ?? [])
+      } catch (err) {
+        if (!cancelled) {
+          setReports([])
+          setReportsError(
+            `Reports could not be loaded: ${(err as Error).message}`,
+          )
+        }
+      } finally {
+        if (!cancelled) setReportsLoading(false)
+      }
+    }
+    void fetchInitialReports()
 
     const channel = supabase
       .channel('app-reports-realtime')
@@ -276,6 +303,7 @@ function App() {
     }, 60000)
 
     return () => {
+      cancelled = true
       void supabase.removeChannel(channel)
       window.clearInterval(pollInterval)
     }
@@ -283,10 +311,10 @@ function App() {
 
   async function loadNotifications() {
     if (!user || profile?.role !== 'admin') return
+    const { data: sessionData } = await supabase.auth.getSession()
     setNotificationsLoading(true)
     setNotificationsError('')
     try {
-      const { data: sessionData } = await supabase.auth.getSession()
       const token = sessionData.session?.access_token
       if (!token) throw new Error('No valid session token found')
 
@@ -341,7 +369,31 @@ function App() {
   }
 
   useEffect(() => {
-    if (user && profile?.role === 'admin') void loadNotifications()
+    if (!user || profile?.role !== 'admin') return
+    let cancelled = false
+    const fetchInitialNotifications = async () => {
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (cancelled) return
+      setNotificationsLoading(true)
+      setNotificationsError('')
+      try {
+        const token = sessionData.session?.access_token
+        if (!token) throw new Error('No valid session token found')
+        const result = await adminApiClient<{ notifications: NotificationItem[] }>(
+          '/v1/notifications?limit=50&offset=0',
+          { token },
+        )
+        if (!cancelled) setNotifications(result.notifications ?? [])
+      } catch (err) {
+        if (!cancelled) setNotificationsError((err as Error).message)
+      } finally {
+        if (!cancelled) setNotificationsLoading(false)
+      }
+    }
+    void fetchInitialNotifications()
+    return () => {
+      cancelled = true
+    }
   }, [user, profile])
   async function handleUpdateStatus(reportId: string, nextStatus: string) {
     setUpdatingId(reportId)
@@ -703,7 +755,7 @@ const resolvedRate =
     className={`nav-link ${activePage === 'gis' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
-      setActivePage('gis')
+      navigateToPage('gis')
     }}
   >
     <MapPinned size={18} strokeWidth={1.8} aria-hidden="true" /> {getTranslation(language, 'gisMap')}
@@ -713,7 +765,7 @@ const resolvedRate =
     className={`nav-link ${activePage === 'workorders' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
-      setActivePage('workorders')
+      navigateToPage('workorders')
     }}
   >
     <ClipboardList size={18} strokeWidth={1.8} aria-hidden="true" />
@@ -725,7 +777,7 @@ const resolvedRate =
     className={`nav-link ${activePage === 'reports' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
-      setActivePage('reports')
+      navigateToPage('reports')
     }}
   >
     <FileText size={18} strokeWidth={1.8} aria-hidden="true" /> {getTranslation(language, 'reports')}
@@ -736,7 +788,7 @@ const resolvedRate =
     className={`nav-link ${activePage === 'overview' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
-      setActivePage('overview')
+      navigateToPage('overview')
     }}
   >
     <BarChart3 size={18} strokeWidth={1.8} aria-hidden="true" /> {language === 'ar' ? 'مؤشرات أداء البلاغات' : 'Report Performance'}
@@ -746,7 +798,7 @@ const resolvedRate =
     className={`nav-link ${activePage === 'users' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
-      setActivePage('users')
+      navigateToPage('users')
     }}
   >
     <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" /> {language === 'ar' ? 'المستخدمون والصلاحيات' : 'Users & Permissions'}
@@ -756,7 +808,7 @@ const resolvedRate =
     className={`nav-link ${activePage === 'settings' ? 'active' : ''}`}
     onClick={(event) => {
       event.preventDefault()
-      setActivePage('settings')
+      navigateToPage('settings')
     }}
   >
     <Settings2 size={18} strokeWidth={1.8} aria-hidden="true" /> {getTranslation(language, 'settings')}

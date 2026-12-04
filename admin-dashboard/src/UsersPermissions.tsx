@@ -802,8 +802,16 @@ export default function UsersPermissions({
   const [roleError, setRoleError] = useState('')
   const [roleSuccess, setRoleSuccess] = useState('')
 
-  // Department assignment preview state (Feature 3)
+  // Department assignment state (Feature 3)
   const [selectedDeptId, setSelectedDeptId] = useState('')
+  const [deptSaving, setDeptSaving] = useState(false)
+  const [deptError, setDeptError] = useState('')
+  const [deptSuccess, setDeptSuccess] = useState('')
+
+  // Account activation/deactivation state (Feature 4)
+  const [statusSaving, setStatusSaving] = useState(false)
+  const [statusError, setStatusError] = useState('')
+  const [statusSuccess, setStatusSuccess] = useState('')
 
   // ── Data Loaders ───────────────────────────────────────────────────────────
 
@@ -1065,11 +1073,15 @@ export default function UsersPermissions({
   function openDepartmentModal(target: ManagedUser) {
     setOpenMenu(null)
     setSelectedDeptId(target.department_id || '')
+    setDeptError('')
+    setDeptSuccess('')
     setModal({ type: 'department', user: target })
   }
 
   function openStatusModal(target: ManagedUser) {
     setOpenMenu(null)
+    setStatusError('')
+    setStatusSuccess('')
     setModal({ type: 'status', user: target })
   }
 
@@ -1197,24 +1209,25 @@ export default function UsersPermissions({
 
     setEditSaving(true)
     try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .update({ display_name: trimmed })
-        .eq('id', target.id)
-        .select('id, role, full_name, display_name, email, national_id, phone_number, department_id, created_at')
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw new Error(sessionError.message)
+      const token = sessionData.session?.access_token
+      if (!token) throw new Error(t.sessionExpired)
 
-      if (error) {
-        throw new Error(error.message)
-      }
-      if (!data || data.length === 0) {
-        throw new Error(t.editRejectedError)
-      }
+      const result = await adminApiClient<{ user: ManagedUser }>(
+        `/v1/auth/users/${target.id}`,
+        {
+          method: 'PATCH',
+          token,
+          body: JSON.stringify({ display_name: trimmed }),
+        },
+      )
 
       await loadUsers()
       if (target.id === user.id) {
         onCurrentUserProfileUpdate?.({ display_name: trimmed })
       }
-      setModal({ type: 'edit', user: { ...target, ...data[0] } })
+      setModal({ type: 'edit', user: { ...target, ...result.user } })
       setEditSuccess(t.editSuccess)
       setBannerSuccess(t.editSuccess)
     } catch (err) {
@@ -1222,6 +1235,83 @@ export default function UsersPermissions({
       setEditError(msg || t.editRejectedError)
     } finally {
       setEditSaving(false)
+    }
+  }
+
+  async function handleSaveDepartment(target: ManagedUser) {
+    setDeptError('')
+    setDeptSuccess('')
+
+    const nextDeptId = selectedDeptId || null
+    if (nextDeptId === (target.department_id || null)) {
+      setDeptError(isAr ? 'لم يتم تغيير القسم.' : 'Department is unchanged.')
+      return
+    }
+
+    setDeptSaving(true)
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw new Error(sessionError.message)
+      const token = sessionData.session?.access_token
+      if (!token) throw new Error(t.sessionExpired)
+
+      const result = await adminApiClient<{ user: ManagedUser }>(
+        `/v1/auth/users/${target.id}`,
+        {
+          method: 'PATCH',
+          token,
+          body: JSON.stringify({ department_id: nextDeptId }),
+        },
+      )
+
+      await loadUsers()
+      setModal({ type: 'department', user: { ...target, ...result.user } })
+      const successMsg = isAr ? 'تم تحديث القسم بنجاح.' : 'Department updated successfully.'
+      setDeptSuccess(successMsg)
+      setBannerSuccess(successMsg)
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'Failed to update department.')
+    } finally {
+      setDeptSaving(false)
+    }
+  }
+
+  async function handleToggleStatus(target: ManagedUser) {
+    setStatusError('')
+    setStatusSuccess('')
+
+    const nextIsActive = target.is_active === false
+    setStatusSaving(true)
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError) throw new Error(sessionError.message)
+      const token = sessionData.session?.access_token
+      if (!token) throw new Error(t.sessionExpired)
+
+      const result = await adminApiClient<{ user: ManagedUser }>(
+        `/v1/auth/users/${target.id}`,
+        {
+          method: 'PATCH',
+          token,
+          body: JSON.stringify({ is_active: nextIsActive }),
+        },
+      )
+
+      await loadUsers()
+      setModal({ type: 'status', user: { ...target, ...result.user } })
+      const successMsg = nextIsActive
+        ? isAr
+          ? 'تم تفعيل الحساب بنجاح.'
+          : 'Account activated successfully.'
+        : isAr
+          ? 'تم إيقاف الحساب بنجاح.'
+          : 'Account deactivated successfully.'
+      setStatusSuccess(successMsg)
+      setBannerSuccess(successMsg)
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to update account status.')
+    } finally {
+      setStatusSaving(false)
     }
   }
 
@@ -2074,48 +2164,74 @@ export default function UsersPermissions({
                 </div>
               )}
 
-              <div className="add-user-form">
-                <label htmlFor="up-assign-dept-select">{t.newDepartment}</label>
-                {departmentsLoading ? (
-                  <p className="up-muted">{t.addDepartmentLoading}</p>
-                ) : departmentsError ? (
-                  <div className="add-user-error" role="alert">
-                    {t.loadDeptsError}: {departmentsError}
-                  </div>
-                ) : (
-                  <select
-                    id="up-assign-dept-select"
-                    value={selectedDeptId}
-                    onChange={(e) => setSelectedDeptId(e.target.value)}
-                    disabled
-                  >
-                    <option value="">{t.selectDepartmentOption}</option>
-                    {departments.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {translateDepartment(dept.name, language)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
+              {(() => {
+                const roleKey = modal.user.role.toLowerCase()
+                const canAssignDept = roleKey === 'employee' || roleKey === 'department_manager'
+                return (
+                  <>
+                    <div className="add-user-form">
+                      <label htmlFor="up-assign-dept-select">{t.newDepartment}</label>
+                      {departmentsLoading ? (
+                        <p className="up-muted">{t.addDepartmentLoading}</p>
+                      ) : departmentsError ? (
+                        <div className="add-user-error" role="alert">
+                          {t.loadDeptsError}: {departmentsError}
+                        </div>
+                      ) : (
+                        <select
+                          id="up-assign-dept-select"
+                          value={selectedDeptId}
+                          onChange={(e) => setSelectedDeptId(e.target.value)}
+                          disabled={!canAssignDept || deptSaving}
+                        >
+                          <option value="">{t.selectDepartmentOption}</option>
+                          {departments.map((dept) => (
+                            <option key={dept.id} value={dept.id}>
+                              {translateDepartment(dept.name, language)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
 
-              <div className="up-callout up-callout-warning">
-                <Lock size={16} aria-hidden="true" />
-                <span>{t.deptMissingApiNotice}</span>
-              </div>
+                    {deptError && (
+                      <div className="add-user-error" role="alert">
+                        {deptError}
+                      </div>
+                    )}
 
-              <div className="add-user-form-actions">
-                <button
-                  type="button"
-                  className="add-user-cancel"
-                  onClick={() => setModal({ type: 'none' })}
-                >
-                  {t.close}
-                </button>
-                <button type="button" className="add-user-submit" disabled>
-                  {t.featureUnavailable}
-                </button>
-              </div>
+                    {deptSuccess && (
+                      <div className="up-callout up-callout-success" role="status">
+                        <CheckCircle2 size={16} aria-hidden="true" />
+                        <span>{deptSuccess}</span>
+                      </div>
+                    )}
+
+                    <div className="add-user-form-actions">
+                      <button
+                        type="button"
+                        className="add-user-cancel"
+                        disabled={deptSaving}
+                        onClick={() => setModal({ type: 'none' })}
+                      >
+                        {t.close}
+                      </button>
+                      <button
+                        type="button"
+                        className="add-user-submit"
+                        disabled={
+                          !canAssignDept ||
+                          deptSaving ||
+                          (roleKey === 'department_manager' && !selectedDeptId)
+                        }
+                        onClick={() => void handleSaveDepartment(modal.user)}
+                      >
+                        {deptSaving ? t.saving : t.saveChanges}
+                      </button>
+                    </div>
+                  </>
+                )
+              })()}
             </div>
           </section>
         </div>
@@ -2196,21 +2312,54 @@ export default function UsersPermissions({
                 </div>
               )}
 
-              <div className="up-callout up-callout-warning">
-                <Lock size={16} aria-hidden="true" />
-                <span>{t.statusMissingApiNotice}</span>
-              </div>
+              {modal.user.id === user.id && modal.user.is_active !== false && (
+                <div className="up-callout up-callout-warning">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>
+                    {isAr
+                      ? 'لا يمكنك إيقاف حسابك الحالي.'
+                      : 'You cannot deactivate your own administrator account.'}
+                  </span>
+                </div>
+              )}
+
+              {statusError && (
+                <div className="add-user-error" role="alert">
+                  {statusError}
+                </div>
+              )}
+
+              {statusSuccess && (
+                <div className="up-callout up-callout-success" role="status">
+                  <CheckCircle2 size={16} aria-hidden="true" />
+                  <span>{statusSuccess}</span>
+                </div>
+              )}
 
               <div className="add-user-form-actions">
                 <button
                   type="button"
                   className="add-user-cancel"
+                  disabled={statusSaving}
                   onClick={() => setModal({ type: 'none' })}
                 >
                   {t.cancel}
                 </button>
-                <button type="button" className="add-user-submit" disabled>
-                  {t.featureUnavailable}
+                <button
+                  type="button"
+                  className="add-user-submit"
+                  disabled={
+                    !hasIsActiveColumn ||
+                    statusSaving ||
+                    (modal.user.id === user.id && modal.user.is_active !== false)
+                  }
+                  onClick={() => void handleToggleStatus(modal.user)}
+                >
+                  {statusSaving
+                    ? t.saving
+                    : modal.user.is_active === false
+                      ? t.activateAccount
+                      : t.deactivateAccount}
                 </button>
               </div>
             </div>

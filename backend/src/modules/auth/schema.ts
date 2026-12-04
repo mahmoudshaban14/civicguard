@@ -45,3 +45,31 @@ export const promoteUserBodySchema = z.object({
 
 export type PromoteUserInput = z.infer<typeof promoteUserBodySchema>;
 
+export const updateUserBodySchema = z
+  .object({
+    display_name: z
+      .string()
+      .trim()
+      .min(2, 'Display name must be at least 2 characters')
+      .max(120, 'Display name must be at most 120 characters')
+      .optional(),
+    full_name: z
+      .string()
+      .trim()
+      .min(2, 'Full name must be at least 2 characters')
+      .max(120, 'Full name must be at most 120 characters')
+      .optional(),
+    department_id: z.string().guid('department_id must be a valid UUID').nullable().optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.display_name !== undefined ||
+      value.full_name !== undefined ||
+      value.department_id !== undefined ||
+      value.is_active !== undefined,
+    { message: 'At least one updatable field must be provided' },
+  );
+
+export type UpdateUserInput = z.infer<typeof updateUserBodySchema>;
+

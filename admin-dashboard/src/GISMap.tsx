@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import { booleanPointInPolygon, pointOnFeature } from '@turf/turf'
@@ -664,16 +664,17 @@ function GISMap({ language }: { language: Language }) {
   const [saveError, setSaveError] = useState('')
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  useEffect(() => {
-    if (!selected) return
-    setEditStatus(selected.status || 'submitted')
-    setEditDepartment(selected.department || '')
-  }, [selected?.id])
-
-  useEffect(() => {
+  function selectReport(report: Report | null) {
+    setSelected(report)
+    setImageUrl('')
+    setImageError('')
     setSaveError('')
     setSaveSuccess(false)
-  }, [selected?.id])
+    if (report) {
+      setEditStatus(report.status || 'submitted')
+      setEditDepartment(report.department || '')
+    }
+  }
 
   async function loadReports() {
     setLoading(true)
@@ -702,7 +703,33 @@ function GISMap({ language }: { language: Language }) {
   }
 
   useEffect(() => {
-    void loadReports()
+    let cancelled = false
+    const fetchInitialReports = async () => {
+      const { data: sessionData } = await supabase.auth.getSession()
+      if (cancelled) return
+      setLoading(true)
+      setError('')
+      try {
+        const token = sessionData.session?.access_token
+        if (!token) {
+          throw new Error('Your session has expired. Please sign in again.')
+        }
+        const res = await adminApiClient<{ reports: Report[] }>(
+          '/v1/authority/reports?limit=1000',
+          { token },
+        )
+        if (!cancelled) setReports(res.reports ?? [])
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error ? err.message : 'Failed to load reports.',
+          )
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    void fetchInitialReports()
 
     const channel = supabase
       .channel('gis-reports-realtime')
@@ -738,6 +765,7 @@ function GISMap({ language }: { language: Language }) {
     }, 60000)
 
     return () => {
+      cancelled = true
       void supabase.removeChannel(channel)
       window.clearInterval(pollInterval)
     }
@@ -1122,9 +1150,7 @@ const areasWithGovernorates = useMemo(() => {
   function openReportById(reportId: string): boolean {
     const target = reports.find((report) => report.id === reportId)
     if (!target) return false
-    setSelected(target)
-    setImageUrl('')
-    setImageError('')
+    selectReport(target)
     return true
   }
 
@@ -1458,9 +1484,7 @@ const areasWithGovernorates = useMemo(() => {
       icon={pinIcon}
       eventHandlers={{
         click: () => {
-          setSelected(report)
-          setImageUrl('')
-          setImageError('')
+          selectReport(report)
         },
       }}
     >
@@ -1476,9 +1500,7 @@ const areasWithGovernorates = useMemo(() => {
         <button
           type="button"
           onClick={() => {
-            setSelected(report)
-            setImageUrl('')
-            setImageError('')
+            selectReport(report)
           }}
         >
           {getTranslation(language, 'viewDetails')}
@@ -1554,16 +1576,12 @@ const areasWithGovernorates = useMemo(() => {
                     className={selected?.id === report.id ? 'selected' : ''}
                     tabIndex={0}
                     onClick={() => {
-                      setSelected(report)
-                      setImageUrl('')
-                      setImageError('')
+                      selectReport(report)
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault()
-                        setSelected(report)
-                        setImageUrl('')
-                        setImageError('')
+                        selectReport(report)
                       }
                     }}
                   >
@@ -1599,9 +1617,7 @@ const areasWithGovernorates = useMemo(() => {
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation()
-                          setSelected(report)
-                          setImageUrl('')
-                          setImageError('')
+                          selectReport(report)
                         }}
                       >
                         {getTranslation(language, 'viewDetails')}
@@ -1620,9 +1636,7 @@ const areasWithGovernorates = useMemo(() => {
           className="gis-modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              setSelected(null)
-              setImageUrl('')
-              setImageError('')
+              selectReport(null)
             }
           }}
         >
@@ -1646,7 +1660,7 @@ const areasWithGovernorates = useMemo(() => {
                 type="button"
                 className="gis-close"
                 aria-label={getTranslation(language, 'closeReportDetails')}
-                onClick={() => setSelected(null)}
+                onClick={() => selectReport(null)}
               >
                 {String.fromCharCode(215)}
               </button>

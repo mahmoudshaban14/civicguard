@@ -1,9 +1,20 @@
-﻿import { Router } from 'express';
+import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { validate } from '../../middleware/validate.js';
-import { loginSchema, createUserSchema, promoteUserParamsSchema, promoteUserBodySchema } from './schema.js';
-import { loginWithIdentifier, createManagedUser, promoteUser } from './service.js';
+import {
+  loginSchema,
+  createUserSchema,
+  promoteUserParamsSchema,
+  promoteUserBodySchema,
+  updateUserBodySchema,
+} from './schema.js';
+import {
+  loginWithIdentifier,
+  createManagedUser,
+  promoteUser,
+  updateManagedUser,
+} from './service.js';
 
 import { requireAuth } from '../../middleware/auth.js';
 import { requireRole } from '../../middleware/require-role.js';
@@ -74,6 +85,24 @@ authRouter.patch(
   async (req, res, next) => {
     try {
       const result = await promoteUser(req.params.id as string, req.body);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// PATCH /v1/auth/users/:id
+// Only an authenticated administrator may edit user profile name, department, or active status.
+authRouter.patch(
+  '/users/:id',
+  requireAuth,
+  requireRole('admin'),
+  validate({ params: promoteUserParamsSchema, body: updateUserBodySchema }),
+  async (req, res, next) => {
+    try {
+      const result = await updateManagedUser(req.user!.id, req.params.id as string, req.body);
       res.setHeader('Cache-Control', 'no-store');
       res.json(result);
     } catch (err) {

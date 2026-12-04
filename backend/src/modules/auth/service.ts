@@ -239,3 +239,111 @@ export async function promoteUser(targetUserId: string, _input: import('./schema
 
   return { user: updated };
 }
+
+export async function updateManagedUser(
+  actorUserId: string,
+  targetUserId: string,
+  input: import('./schema.js').UpdateUserInput,
+) {
+  const supabase = getSupabaseAdmin();
+
+  if (input.is_active === false && actorUserId === targetUserId) {
+    throw new AppError(
+      400,
+      'CANNOT_DEACTIVATE_SELF',
+      'Administrators cannot deactivate their own account.',
+    );
+  }
+
+  const { data: profile, error: fetchError } = await supabase
+    .from('profiles')
+    .select('id, role, department_id, email, full_name, display_name, is_active')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (fetchError) {
+    throw new Error(`Failed to fetch user profile: ${fetchError.message}`);
+  }
+
+  if (!profile) {
+    throw new AppError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  if (input.department_id !== undefined) {
+    if (profile.role === 'admin' && input.department_id !== null) {
+      throw new AppError(
+        400,
+        'INVALID_DEPARTMENT',
+        'Admin accounts cannot be assigned to a department.',
+      );
+    }
+
+    if (profile.role === 'citizen' && input.department_id !== null) {
+      throw new AppError(
+        400,
+        'INVALID_DEPARTMENT',
+        'Citizen accounts cannot be assigned to a department.',
+      );
+    }
+
+    if (profile.role === 'department_manager' && input.department_id === null) {
+      throw new AppError(
+        400,
+        'INVALID_DEPARTMENT',
+        'Department managers must remain assigned to a department.',
+      );
+    }
+
+    if (input.department_id !== null) {
+      const { data: department, error: deptError } = await supabase
+        .from('departments')
+        .select('id')
+        .eq('id', input.department_id)
+        .maybeSingle();
+
+      if (deptError) {
+        throw new AppError(
+          503,
+          'DEPARTMENT_LOOKUP_FAILED',
+          'Unable to verify the department right now.',
+        );
+      }
+
+      if (!department) {
+        throw new AppError(400, 'INVALID_DEPARTMENT', 'The selected department does not exist.');
+      }
+    }
+  }
+
+  const updatePayload: Record<string, unknown> = {};
+  if (input.display_name !== undefined) updatePayload.display_name = input.display_name;
+  if (input.full_name !== undefined) updatePayload.full_name = input.full_name;
+  if (input.department_id !== undefined) updatePayload.department_id = input.department_id;
+  if (input.is_active !== undefined) updatePayload.is_active = input.is_active;
+
+  const { data: updated, error: updateError } = await supabase
+    .from('profiles')
+    .update(updatePayload)
+    .eq('id', targetUserId)
+    .select(
+      'id, role, full_name, display_name, email, national_id, phone_number, department_id, is_active, created_at',
+    )
+    .maybeSingle();
+
+  if (updateError) {
+    if (/active work orders are assigned/i.test(updateError.message)) {
+      throw new AppError(
+        409,
+        'ACTIVE_WORK_ORDERS_CONFLICT',
+        updateError.message,
+      );
+    }
+    throw new Error(`Failed to update user profile: ${updateError.message}`);
+  }
+
+  if (!updated) {
+    throw new AppError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  return { user: updated };
+}

@@ -137,14 +137,14 @@ export default function Settings({
     return () => mq.removeEventListener('change', handler)
   }, [theme])
 
-  // Clear messages when switching tabs
-  useEffect(() => {
+  function handleSelectTab(tab: SettingsTab) {
+    setActiveTab(tab)
     setProfileSuccess('')
     setProfileError('')
     setPasswordSuccess('')
     setPasswordError('')
     setMobileNavOpen(false)
-  }, [activeTab])
+  }
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -320,7 +320,7 @@ export default function Settings({
               key={item.id}
               type="button"
               className={`settings-nav-item ${activeTab === item.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => handleSelectTab(item.id)}
               aria-current={activeTab === item.id ? 'page' : undefined}
             >
               <span className="settings-nav-icon" aria-hidden="true">{item.icon}</span>
