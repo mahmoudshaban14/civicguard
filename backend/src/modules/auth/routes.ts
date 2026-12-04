@@ -8,12 +8,14 @@ import {
   promoteUserParamsSchema,
   promoteUserBodySchema,
   updateUserBodySchema,
+  updateUserRoleBodySchema,
 } from './schema.js';
 import {
   loginWithIdentifier,
   createManagedUser,
   promoteUser,
   updateManagedUser,
+  updateUserRole,
 } from './service.js';
 
 import { requireAuth } from '../../middleware/auth.js';
@@ -87,6 +89,35 @@ authRouter.patch(
       const result = await promoteUser(req.params.id as string, req.body);
       res.setHeader('Cache-Control', 'no-store');
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// PATCH /v1/auth/users/:id/role
+// Only an authenticated administrator may change a user's role across approved roles.
+authRouter.patch(
+  '/users/:id/role',
+  requireAuth,
+  requireRole('admin'),
+  validate({ params: promoteUserParamsSchema, body: updateUserRoleBodySchema }),
+  async (req, res, next) => {
+    try {
+      const result = await updateUserRole(req.user!.id, req.params.id as string, req.body);
+      req.log?.info(
+        {
+          event: 'user_role_changed',
+          actorId: req.user!.id,
+          targetUserId: req.params.id,
+          previousRole: result.previous_role,
+          newRole: result.user.role,
+          departmentId: result.user.department_id ?? null,
+        },
+        'Administrator updated user role',
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ user: result.user });
     } catch (err) {
       next(err);
     }

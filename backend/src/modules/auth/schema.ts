@@ -73,3 +73,12 @@ export const updateUserBodySchema = z
 
 export type UpdateUserInput = z.infer<typeof updateUserBodySchema>;
 
+export const updateUserRoleBodySchema = z.object({
+  role: z.enum(['admin', 'department_manager', 'employee', 'citizen'], {
+    message: 'Role must be one of: admin, department_manager, employee, citizen',
+  }),
+  department_id: z.string().guid('department_id must be a valid UUID').nullable().optional(),
+});
+
+export type UpdateUserRoleInput = z.infer<typeof updateUserRoleBodySchema>;
+

@@ -797,6 +797,8 @@ export default function UsersPermissions({
   const [editSuccess, setEditSuccess] = useState('')
 
   // Change Role modal fields (Feature 2)
+  const [selectedNewRole, setSelectedNewRole] = useState<'admin' | 'department_manager' | 'employee' | 'citizen'>('employee')
+  const [roleDepartmentId, setRoleDepartmentId] = useState('')
   const [roleConfirmed, setRoleConfirmed] = useState(false)
   const [roleSaving, setRoleSaving] = useState(false)
   const [roleError, setRoleError] = useState('')
@@ -1064,6 +1066,16 @@ export default function UsersPermissions({
 
   function openRoleModal(target: ManagedUser) {
     setOpenMenu(null)
+    const normalized = target.role.toLowerCase()
+    const initialRole: 'admin' | 'department_manager' | 'employee' | 'citizen' =
+      normalized === 'admin' ||
+      normalized === 'department_manager' ||
+      normalized === 'employee' ||
+      normalized === 'citizen'
+        ? normalized
+        : 'employee'
+    setSelectedNewRole(initialRole)
+    setRoleDepartmentId(target.department_id || '')
     setRoleConfirmed(false)
     setRoleError('')
     setRoleSuccess('')
@@ -1315,8 +1327,23 @@ export default function UsersPermissions({
     }
   }
 
-  async function handlePromoteRole(target: ManagedUser) {
+  async function handleChangeRole(target: ManagedUser) {
     if (!roleConfirmed) return
+    if (target.id === user.id) {
+      setRoleError(
+        isAr ? 'لا يمكنك تغيير دور حسابك الحالي.' : 'You cannot change your own account role.',
+      )
+      return
+    }
+    if (selectedNewRole === 'department_manager' && !roleDepartmentId) {
+      setRoleError(
+        isAr
+          ? 'يجب اختيار قسم صالح لتعيين دور مدير القسم.'
+          : 'A valid department is required for the Department Manager role.',
+      )
+      return
+    }
+
     setRoleError('')
     setRoleSuccess('')
     setRoleSaving(true)
@@ -1328,6 +1355,18 @@ export default function UsersPermissions({
         throw new Error(t.sessionExpired)
       }
 
+      const payload: { role: string; department_id?: string | null } = {
+        role: selectedNewRole,
+      }
+      if (selectedNewRole === 'department_manager') {
+        payload.department_id = roleDepartmentId
+      } else if (
+        selectedNewRole === 'employee' &&
+        roleDepartmentId !== (target.department_id || '')
+      ) {
+        payload.department_id = roleDepartmentId || null
+      }
+
       const result = await adminApiClient<{
         user: {
           id: string
@@ -1336,10 +1375,10 @@ export default function UsersPermissions({
           email?: string | null
           full_name?: string | null
         }
-      }>(`/v1/auth/users/${target.id}/promote`, {
+      }>(`/v1/auth/users/${target.id}/role`, {
         token,
         method: 'PATCH',
-        body: JSON.stringify({ role: 'department_manager' }),
+        body: JSON.stringify(payload),
       })
 
       await loadUsers()
@@ -1351,9 +1390,13 @@ export default function UsersPermissions({
           department_id: result.user.department_id,
         },
       })
+      setRoleDepartmentId(result.user.department_id || '')
       setRoleConfirmed(false)
-      setRoleSuccess(t.rolePromoteSuccess)
-      setBannerSuccess(t.rolePromoteSuccess)
+      const successMsg = isAr
+        ? 'تم تحديث دور المستخدم بنجاح.'
+        : 'User role updated successfully.'
+      setRoleSuccess(successMsg)
+      setBannerSuccess(successMsg)
     } catch (err) {
       setRoleError(
         err instanceof Error
@@ -2020,9 +2063,23 @@ export default function UsersPermissions({
 
             {(() => {
               const target = modal.user
-              const isEmployee = target.role.toLowerCase() === 'employee'
-              const canPromote = isEmployee && Boolean(target.department_id)
-              const proposedRoleLabel = canPromote ? t.roleDepartmentManager : t.featureUnavailable
+              const isSelf = target.id === user.id
+              const currentRoleKey = target.role.toLowerCase()
+              const needsDepartment = selectedNewRole === 'department_manager'
+              const showDepartmentSelect =
+                selectedNewRole === 'department_manager' || selectedNewRole === 'employee'
+              const willClearDepartment =
+                (selectedNewRole === 'admin' || selectedNewRole === 'citizen') &&
+                Boolean(target.department_id)
+              const hasRoleOrDeptChange =
+                selectedNewRole !== currentRoleKey ||
+                (showDepartmentSelect && roleDepartmentId !== (target.department_id || ''))
+              const canSubmit =
+                !isSelf &&
+                hasRoleOrDeptChange &&
+                (!needsDepartment || Boolean(roleDepartmentId)) &&
+                roleConfirmed &&
+                !roleSaving
 
               return (
                 <div className="up-modal-stack">
@@ -2033,41 +2090,107 @@ export default function UsersPermissions({
                     </div>
                     <div className="up-compare-box">
                       <span>{t.newRole}</span>
-                      <strong>{proposedRoleLabel}</strong>
+                      <strong>{formatRoleLabel(selectedNewRole, language)}</strong>
                     </div>
                   </div>
 
-                  {canPromote ? (
+                  {isSelf ? (
+                    <div className="up-callout up-callout-warning">
+                      <AlertTriangle size={16} aria-hidden="true" />
+                      <span>
+                        {isAr
+                          ? 'لا يمكنك تغيير دور حسابك الحالي لتجنب فقدان صلاحيات الإدارة.'
+                          : 'You cannot change your own role to prevent accidental loss of admin access.'}
+                      </span>
+                    </div>
+                  ) : (
                     <>
-                      <div className="up-callout up-callout-info">
-                        <Info size={16} aria-hidden="true" />
-                        <span>{t.roleSupportedPromoteHint}</span>
+                      <div className="add-user-form">
+                        <label htmlFor="up-change-role-select">{t.newRole}</label>
+                        <select
+                          id="up-change-role-select"
+                          value={selectedNewRole}
+                          onChange={(e) => {
+                            const nextRole = e.target.value as
+                              | 'admin'
+                              | 'department_manager'
+                              | 'employee'
+                              | 'citizen'
+                            setSelectedNewRole(nextRole)
+                            setRoleConfirmed(false)
+                            setRoleError('')
+                            setRoleSuccess('')
+                          }}
+                          disabled={roleSaving}
+                        >
+                          <option value="admin">{t.roleAdmin}</option>
+                          <option value="department_manager">{t.roleDepartmentManager}</option>
+                          <option value="employee">{t.roleEmployee}</option>
+                          <option value="citizen">{t.roleCitizen}</option>
+                        </select>
                       </div>
+
+                      {showDepartmentSelect && (
+                        <div className="add-user-form">
+                          <label htmlFor="up-role-dept-select">
+                            {t.newDepartment}
+                            {needsDepartment ? ' *' : ''}
+                          </label>
+                          <select
+                            id="up-role-dept-select"
+                            value={roleDepartmentId}
+                            onChange={(e) => {
+                              setRoleDepartmentId(e.target.value)
+                              setRoleError('')
+                            }}
+                            disabled={roleSaving || departmentsLoading}
+                          >
+                            <option value="">{t.selectDepartmentOption}</option>
+                            {departments.map((dept) => (
+                              <option key={dept.id} value={dept.id}>
+                                {translateDepartment(dept.name, language)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {needsDepartment && !roleDepartmentId && (
+                        <div className="up-callout up-callout-warning">
+                          <AlertTriangle size={16} aria-hidden="true" />
+                          <span>
+                            {isAr
+                              ? 'يجب اختيار قسم لتعيين دور مدير القسم.'
+                              : 'A department must be selected to assign the Department Manager role.'}
+                          </span>
+                        </div>
+                      )}
+
+                      {willClearDepartment && (
+                        <div className="up-callout up-callout-info">
+                          <Info size={16} aria-hidden="true" />
+                          <span>
+                            {isAr
+                              ? 'سيتم إزالة ارتباط القسم الحالي تلقائيًا عند التحويل إلى هذا الدور.'
+                              : 'The current department assignment will be cleared when switching to this role.'}
+                          </span>
+                        </div>
+                      )}
 
                       <label className="up-confirm-checkbox">
                         <input
                           type="checkbox"
                           checked={roleConfirmed}
                           onChange={(e) => setRoleConfirmed(e.target.checked)}
-                          disabled={roleSaving}
+                          disabled={roleSaving || !hasRoleOrDeptChange}
                         />
                         <span>
                           {t.roleConfirmCheckbox
                             .replace('{from}', formatRoleLabel(target.role, language))
-                            .replace('{to}', t.roleDepartmentManager)}
+                            .replace('{to}', formatRoleLabel(selectedNewRole, language))}
                         </span>
                       </label>
                     </>
-                  ) : isEmployee && !target.department_id ? (
-                    <div className="up-callout up-callout-warning">
-                      <AlertTriangle size={16} aria-hidden="true" />
-                      <span>{t.roleMissingDeptBlock}</span>
-                    </div>
-                  ) : (
-                    <div className="up-callout up-callout-warning">
-                      <Lock size={16} aria-hidden="true" />
-                      <span>{t.roleUnsupportedTransitionNotice}</span>
-                    </div>
                   )}
 
                   {roleError && (
@@ -2095,10 +2218,10 @@ export default function UsersPermissions({
                     <button
                       type="button"
                       className="add-user-submit"
-                      disabled={!canPromote || !roleConfirmed || roleSaving}
-                      onClick={() => void handlePromoteRole(target)}
+                      disabled={!canSubmit}
+                      onClick={() => void handleChangeRole(target)}
                     >
-                      {roleSaving ? t.promoting : t.confirmRoleChange}
+                      {roleSaving ? t.saving : t.confirmRoleChange}
                     </button>
                   </div>
                 </div>

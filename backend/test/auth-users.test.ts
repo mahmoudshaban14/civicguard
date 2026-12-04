@@ -443,3 +443,309 @@ describe('PATCH /v1/auth/users/:id', () => {
     });
   });
 });
+
+describe('PATCH /v1/auth/users/:id/role', () => {
+  const CALLER = '33333333-3333-4333-8333-333333333333';
+  const TARGET = '22222222-2222-4222-8222-222222222222';
+  const NEW_DEPT = '44444444-4444-4444-8444-444444444444';
+
+  const patchRole = (id = TARGET, body: object = { role: 'department_manager' }) =>
+    request(app)
+      .patch(`/v1/auth/users/${id}/role`)
+      .set('Authorization', 'Bearer t')
+      .send(body);
+
+  function mockRoleChange(opts: {
+    callerRole: string;
+    targetExists?: boolean;
+    targetRole?: string;
+    targetDept?: string | null;
+    targetActive?: boolean;
+    deptExists?: boolean;
+    activeAdminCount?: number;
+    concurrentConflict?: boolean;
+    activeWorkOrderError?: boolean;
+  }) {
+    const updates: Record<string, unknown>[] = [];
+    const targetRole = opts.targetRole ?? 'employee';
+    const targetDept = opts.targetDept !== undefined ? opts.targetDept : DEPT;
+    const targetActive = opts.targetActive ?? true;
+
+    const supabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: CALLER } }, error: null }),
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'departments') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: opts.deptExists === false ? null : { id: targetDept ?? NEW_DEPT },
+              error: null,
+            }),
+          };
+        }
+
+        return {
+          select: vi.fn((_cols?: string, selectOpts?: { count?: string; head?: boolean }) => {
+            if (selectOpts?.head) {
+              return {
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockResolvedValue({
+                    count: opts.activeAdminCount ?? 2,
+                    error: null,
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: vi.fn((_col: string, val: string) => {
+                if (val === CALLER) {
+                  return {
+                    maybeSingle: vi.fn().mockResolvedValue({
+                      data: {
+                        id: CALLER,
+                        role: opts.callerRole,
+                        department_id: null,
+                        full_name: 'Admin User',
+                        is_active: true,
+                      },
+                      error: null,
+                    }),
+                  };
+                }
+                return {
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data:
+                      opts.targetExists === false
+                        ? null
+                        : {
+                            id: val,
+                            role: targetRole,
+                            department_id: targetDept,
+                            email: 'target@example.com',
+                            full_name: 'Target User',
+                            display_name: 'Target User',
+                            national_id: '29901011234567',
+                            phone_number: null,
+                            is_active: targetActive,
+                            created_at: '2026-01-01T00:00:00.000Z',
+                          },
+                    error: null,
+                  }),
+                };
+              }),
+            };
+          }),
+          update: vi.fn((payload: Record<string, unknown>) => {
+            updates.push(payload);
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  select: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue(
+                      opts.activeWorkOrderError
+                        ? {
+                            data: null,
+                            error: {
+                              message:
+                                'Cannot change employee role, department, or deactivate account while active work orders are assigned',
+                            },
+                          }
+                        : opts.concurrentConflict
+                          ? { data: null, error: null }
+                          : {
+                              data: {
+                                id: TARGET,
+                                role: payload.role,
+                                department_id: payload.department_id,
+                                email: 'target@example.com',
+                                full_name: 'Target User',
+                                display_name: 'Target User',
+                                national_id: '29901011234567',
+                                phone_number: null,
+                                is_active: targetActive,
+                                created_at: '2026-01-01T00:00:00.000Z',
+                              },
+                              error: null,
+                            },
+                    ),
+                  }),
+                }),
+              }),
+            };
+          }),
+        };
+      }),
+    };
+
+    vi.spyOn(clientModule, 'getSupabaseAdmin').mockReturnValue(
+      supabase as unknown as import('@supabase/supabase-js').SupabaseClient,
+    );
+    return { updates };
+  }
+
+  // 1. Employee -> Department Manager
+  it('200 when admin changes employee to department_manager and preserves department_id', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'employee', targetDept: DEPT });
+    const res = await patchRole(TARGET, { role: 'department_manager' });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toEqual({ role: 'department_manager', department_id: DEPT });
+    expect(res.body.user).toMatchObject({ id: TARGET, role: 'department_manager', department_id: DEPT });
+  });
+
+  // 2. Department Manager -> Employee (preserves department)
+  it('200 when admin demotes department_manager to employee without losing department_id', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'department_manager', targetDept: DEPT });
+    const res = await patchRole(TARGET, { role: 'employee' });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toEqual({ role: 'employee', department_id: DEPT });
+    expect(res.body.user).toMatchObject({ id: TARGET, role: 'employee', department_id: DEPT });
+  });
+
+  // 3. Employee -> Admin (clears department)
+  it('200 when admin promotes employee to admin and clears department_id', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'employee', targetDept: DEPT });
+    const res = await patchRole(TARGET, { role: 'admin' });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toEqual({ role: 'admin', department_id: null });
+    expect(res.body.user).toMatchObject({ id: TARGET, role: 'admin', department_id: null });
+  });
+
+  // 4a. Admin -> Employee when another active admin exists
+  it('200 when admin demotes another admin to employee if another active admin exists', async () => {
+    const { updates } = mockRoleChange({
+      callerRole: 'admin',
+      targetRole: 'admin',
+      targetDept: null,
+      activeAdminCount: 2,
+    });
+    const res = await patchRole(TARGET, { role: 'employee', department_id: NEW_DEPT });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toEqual({ role: 'employee', department_id: NEW_DEPT });
+    expect(res.body.user).toMatchObject({ id: TARGET, role: 'employee', department_id: NEW_DEPT });
+  });
+
+  // 4b. Last active admin protection
+  it('409 when attempting to demote the last active admin', async () => {
+    const { updates } = mockRoleChange({
+      callerRole: 'admin',
+      targetRole: 'admin',
+      targetDept: null,
+      activeAdminCount: 1,
+    });
+    const res = await patchRole(TARGET, { role: 'employee', department_id: NEW_DEPT });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('LAST_ADMIN_PROTECTED');
+    expect(updates).toHaveLength(0);
+  });
+
+  // 5. Citizen -> Employee
+  it('200 when admin changes citizen to employee with a department_id', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'citizen', targetDept: null });
+    const res = await patchRole(TARGET, { role: 'employee', department_id: NEW_DEPT });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toEqual({ role: 'employee', department_id: NEW_DEPT });
+    expect(res.body.user).toMatchObject({ id: TARGET, role: 'employee', department_id: NEW_DEPT });
+  });
+
+  // 6. Unauthorized / non-admin caller
+  it('401 without an authentication token', async () => {
+    const res = await request(app).patch(`/v1/auth/users/${TARGET}/role`).send({ role: 'employee' });
+    expect(res.status).toBe(401);
+  });
+
+  it.each(['citizen', 'employee', 'department_manager'])(
+    '403 when non-admin (%s) attempts to change a role',
+    async (callerRole) => {
+      const { updates } = mockRoleChange({ callerRole });
+      const res = await patchRole(TARGET, { role: 'admin' });
+      expect(res.status).toBe(403);
+      expect(updates).toHaveLength(0);
+    },
+  );
+
+  // 7. Self role change blocked
+  it('400 when admin attempts to change their own role', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'admin', targetDept: null });
+    const res = await patchRole(CALLER, { role: 'employee' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('CANNOT_CHANGE_OWN_ROLE');
+    expect(updates).toHaveLength(0);
+  });
+
+  // 8. Department Manager without valid department_id
+  it('400 when assigning department_manager without a department_id', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'citizen', targetDept: null });
+    const res = await patchRole(TARGET, { role: 'department_manager' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_DEPARTMENT');
+    expect(updates).toHaveLength(0);
+  });
+
+  it('400 when assigning department_manager with a non-existent department_id', async () => {
+    const { updates } = mockRoleChange({
+      callerRole: 'admin',
+      targetRole: 'employee',
+      targetDept: DEPT,
+      deptExists: false,
+    });
+    const res = await patchRole(TARGET, { role: 'department_manager', department_id: NEW_DEPT });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_DEPARTMENT');
+    expect(updates).toHaveLength(0);
+  });
+
+  // 9. Non-existent / unapproved role
+  it.each(['superadmin', 'authority', 'moderator', ''])(
+    '400 when requesting invalid role "%s"',
+    async (badRole) => {
+      mockRoleChange({ callerRole: 'admin' });
+      const res = await patchRole(TARGET, { role: badRole });
+      expect(res.status).toBe(400);
+    },
+  );
+
+  // 10. Non-existent target user
+  it('404 when target user does not exist', async () => {
+    mockRoleChange({ callerRole: 'admin', targetExists: false });
+    const res = await patchRole(TARGET, { role: 'employee' });
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  // 11. Legacy authority profile migration
+  it('200 when migrating a legacy authority account to employee while preserving department_id', async () => {
+    const { updates } = mockRoleChange({ callerRole: 'admin', targetRole: 'authority', targetDept: DEPT });
+    const res = await patchRole(TARGET, { role: 'employee' });
+    expect(res.status).toBe(200);
+    expect(updates[0]).toEqual({ role: 'employee', department_id: DEPT });
+    expect(res.body.user).toMatchObject({ id: TARGET, role: 'employee', department_id: DEPT });
+  });
+
+  // 12. Active work orders DB guard & concurrent conflict
+  it('409 when DB trigger blocks role change due to active assigned work orders', async () => {
+    mockRoleChange({
+      callerRole: 'admin',
+      targetRole: 'employee',
+      targetDept: DEPT,
+      activeWorkOrderError: true,
+    });
+    const res = await patchRole(TARGET, { role: 'citizen' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('ACTIVE_WORK_ORDERS_CONFLICT');
+  });
+
+  it('409 when user role changes concurrently during update', async () => {
+    mockRoleChange({
+      callerRole: 'admin',
+      targetRole: 'employee',
+      targetDept: DEPT,
+      concurrentConflict: true,
+    });
+    const res = await patchRole(TARGET, { role: 'department_manager' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('ROLE_CHANGE_CONFLICT');
+  });
+});
