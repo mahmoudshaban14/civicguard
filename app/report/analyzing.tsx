@@ -43,7 +43,9 @@ export default function AnalyzingScreen() {
       650,
     );
     const done = setTimeout(() => {
-      void analysis.then(() => router.replace('/report/result'));
+    void analysis
+  .catch((err) => console.warn('analyzeDraft failed:', err))
+  .finally(() => router.replace('/report/result')); 
     }, 3900);
     return () => {
       clearInterval(interval);
