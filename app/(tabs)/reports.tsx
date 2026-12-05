@@ -9,7 +9,7 @@ import { SafeAreaView } from '@/components/ui/primitives/SafeAreaView';
 import { useCivicGuard } from '@/lib/civicguard-store';
 
 export default function ReportsScreen() {
-  const { reports } = useCivicGuard();
+  const { reports, loading, refreshReports } = useCivicGuard();
   const [refreshing, setRefreshing] = useState(false);
   const [lang, setLang] = useState<'ar' | 'en'>('ar');
 
@@ -27,10 +27,13 @@ export default function ReportsScreen() {
         }
       }
       checkLanguage();
+      void refreshReports();
       return () => {
         isMounted = false;
-      };
-    }, [])
+       };
+    }, [refreshReports])
+  
+         
   );
 
   const t = {
@@ -89,9 +92,10 @@ export default function ReportsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
+                        onRefresh={async () => {
               setRefreshing(true);
-              setTimeout(() => setRefreshing(false), 600);
+              await refreshReports();
+              setRefreshing(false);
             }}
             tintColor="#1E3A8A"
           />
@@ -119,7 +123,7 @@ export default function ReportsScreen() {
                 textAlign: 'center',
               }}
             >
-              {t.noReports}
+                            {loading ? (lang === 'ar' ? 'جاري التحميل...' : 'Loading...') : t.noReports}
             </Text>
           </View>
         }
