@@ -314,6 +314,22 @@ export function CivicGuardProvider({ children }: PropsWithChildren) {
           return remote;
         } catch (err) {
           console.warn('Gemini analysis unavailable, using local classifier:', err);
+          const unavailable: CivicAnalysisResult = {
+  category: 'Other / Unrecognized Civic Issue' as CivicIssueCategory,
+  categoryId: 'other' as CivicIssueId,
+  confidence: 0,
+  severity: 'Medium',
+  severityReason: 'AI analysis unavailable',
+  explanation: 'AI analysis unavailable, manual review required',
+  department: 'Manual Routing',
+  secondaryIssues: [],
+  requiresManualReview: true,
+  possibleDuplicate: '',
+  recommendedAction: 'Manual review required',
+  source: 'fallback',
+};
+setAnalysisResult(unavailable);
+return unavailable;
         }
       }
 
