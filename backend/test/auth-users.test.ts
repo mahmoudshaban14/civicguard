@@ -5,7 +5,7 @@ import * as clientModule from '../src/db/client.js';
 import { createUserSchema } from '../src/modules/auth/schema.js';
 
 const DEPT = '11111111-1111-4111-8111-111111111111';
-const base = { full_name: 'Test User', email: 'Staff@Example.com', password: 'a-long-password-1', national_id: '29901011234567' };
+const base = { full_name: 'Test User', email: 'Staff@Example.com', password: 'A-long-password!', national_id: '29901011234567' };
 
 function mockDb(opts: { callerRole: string; deptExists?: boolean }) {
   const profileUpdates: Record<string, unknown>[] = [];
@@ -42,8 +42,21 @@ describe('createUserSchema', () => {
     ['manager without department', { ...base, role: 'department_manager' }],
     ['admin with a department', { ...base, role: 'admin', department_id: DEPT }],
     ['malformed department id', { ...base, role: 'employee', department_id: 'nope' }],
+    ['password shorter than 10 chars', { ...base, role: 'admin', password: 'Abc!12345' }],
+    ['password longer than 128 chars', { ...base, role: 'admin', password: 'Aa!' + 'x'.repeat(126) }],
+    ['password missing uppercase letter', { ...base, role: 'admin', password: 'all-lowercase!' }],
+    ['password missing lowercase letter', { ...base, role: 'admin', password: 'ALL-UPPERCASE!' }],
+    ['password missing special character', { ...base, role: 'admin', password: 'NoSpecialChar123' }],
   ])('rejects %s', (_n, body) => {
     expect(createUserSchema.safeParse(body).success).toBe(false);
+  });
+  it('accepts strong password without numbers and preserves password characters without trimming', () => {
+    const pw = ' StrongPass! ';
+    const parsed = createUserSchema.safeParse({ ...base, role: 'admin', password: pw });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.password).toBe(pw);
+    }
   });
   it('accepts admin, manager and employee, and converts Arabic digits in the national id', () => {
     expect(createUserSchema.safeParse({ ...base, role: 'admin' }).success).toBe(true);
@@ -76,6 +89,14 @@ describe('POST /v1/auth/users', () => {
     expect(res.status).toBe(201);
     expect(res.body.user).toMatchObject({ role: 'employee', department_id: DEPT, email: 'staff@example.com' });
     expect(profileUpdates[0]).toMatchObject({ role: 'employee', department_id: DEPT });
+  });
+  it('400 with fieldErrors when password fails strong password rules', async () => {
+    const { createUser } = mockDb({ callerRole: 'admin' });
+    const res = await post({ ...base, role: 'admin', password: 'weakpassword' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.details?.fieldErrors?.password?.length).toBeGreaterThan(0);
+    expect(createUser).not.toHaveBeenCalled();
   });
   it('admin account is stored without a department', async () => {
     const { profileUpdates } = mockDb({ callerRole: 'admin' });

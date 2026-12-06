@@ -4,7 +4,28 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { adminApiClient } from './lib/api'
 import './App.css'
-import { FileText, MapPinned, Bell, Check, BarChart3, UsersRound, Settings2, ClipboardList} from 'lucide-react'
+import {
+  AlertCircle,
+  BarChart3,
+  Bell,
+  Building2,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Clock3,
+  Download,
+  FileText,
+  MapPinned,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Settings2,
+  TrendingUp,
+  UsersRound,
+} from 'lucide-react'
 import {
   ResponsiveContainer,
   PieChart,
@@ -24,7 +45,8 @@ import GISMap from './GISMap'
 import WorkOrders from './WorkOrders'
 import Settings from './Settings'
 import UsersPermissions from './UsersPermissions'
-import { getTranslation, translateStatus, translateCategory, type Language } from './i18n'
+import './egyptian-theme.css'
+import { getTranslation, translateStatus, translateCategory, translateSeverity, translateDepartment, type Language } from './i18n'
 
 type Profile = {
   id: string
@@ -36,10 +58,21 @@ type Profile = {
 type Report = {
   id: string
   report_code: string
+  user_id?: string | null
   category: string | null
   image_description: string | null
   status: string
+  severity?: string | null
+  department?: string | null
+  description?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  image_path?: string | null
+  confidence?: number | null
+  explanation?: string | null
+  requires_manual_review?: boolean | null
   created_at: string
+  updated_at?: string | null
 }
 type NotificationItem = {
   id: string
@@ -78,6 +111,10 @@ function App() {
   const [reportsLoading, setReportsLoading] = useState(false)
   const [reportsError, setReportsError] = useState('')
   const [filter, setFilter] = useState('all')
+  const [reportsSearch, setReportsSearch] = useState('')
+  const [reportsSeverityFilter, setReportsSeverityFilter] = useState('all')
+  const [reportsPage, setReportsPage] = useState(1)
+  const [notificationFilter, setNotificationFilter] = useState<'all' | 'unread' | 'read'>('all')
   const [selectedReportIds, setSelectedReportIds] = useState<Set<string>>(() => new Set())
   type ActivePage = 'overview' | 'reports' | 'gis' | 'notifications' | 'users' | 'workorders' | 'settings'
   const [activePage, setActivePage] = useState<ActivePage>('gis')
@@ -473,7 +510,9 @@ function App() {
     return (
       <main className="auth-page">
         <section className="auth-card">
-          <div className="brand-icon">C</div>
+          <div className="brand-logo-badge">
+            <img src="/civicguard-logo.png" alt="CivicGuard" className="brand-logo-img" />
+          </div>
           <h1>CivicGuard</h1>
           <p>{getTranslation(language, 'verifying')}</p>
         </section>
@@ -485,7 +524,9 @@ function App() {
     return (
       <main className="auth-page">
         <section className="auth-card">
-          <div className="brand-icon">C</div>
+          <div className="brand-logo-badge">
+            <img src="/civicguard-logo.png" alt="CivicGuard" className="brand-logo-img" />
+          </div>
           <h1>{getTranslation(language, 'loginWelcome')}</h1>
           <p className="auth-description">
             {getTranslation(language, 'loginWelcomeDescription')}
@@ -564,69 +605,668 @@ function App() {
     URL.revokeObjectURL(url)
   }
 
-  function printReports() {
+  async function printReports() {
     const reportsToPrint = selectedReportIds.size > 0
       ? filteredReports.filter((report) => selectedReportIds.has(report.id))
       : filteredReports
+
+    if (reportsToPrint.length === 0) return
+
+    // Open the print window immediately to avoid popup blocking.
     const printWindow = window.open('', '_blank')
+
     if (!printWindow) {
       alert(language === 'ar'
-        ? '\u064A\u0631\u062C\u0649 \u0627\u0644\u0633\u0645\u0627\u062D \u0628\u0627\u0644\u0646\u0648\u0627\u0641\u0630 \u0627\u0644\u0645\u0646\u0628\u062B\u0642\u0629 \u0644\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0628\u0644\u0627\u063A\u0627\u062A.'
+        ? 'يرجى السماح بالنوافذ المنبثقة لطباعة البلاغات.'
         : 'Please allow pop-ups to print reports.')
       return
     }
 
-    const headers = language === 'ar'
-      ? ['\u0631\u0642\u0645 \u0627\u0644\u0628\u0644\u0627\u063A', '\u0627\u0644\u0641\u0626\u0629', '\u0648\u0635\u0641 \u0627\u0644\u0635\u0648\u0631\u0629', '\u0627\u0644\u062D\u0627\u0644\u0629', '\u0627\u0644\u062A\u0627\u0631\u064A\u062E']
-      : ['Report ID', 'Category', 'Image Description', 'Status', 'Date']
+    const isArabic = language === 'ar'
+    const locale = isArabic ? 'ar-EG' : 'en-GB'
 
-    const escapeHtml = (value: string) =>
-      value.replace(/[&<>"']/g, (char) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    const escapeHtml = (value: unknown): string =>
+      String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
       })[char]!)
 
-    const rows = reportsToPrint.map((report) => [
-      report.report_code,
-      report.category
-        ? translateCategory(report.category, language)
-        : getTranslation(language, 'uncategorized'),
-      report.image_description?.trim() || '',
-      translateStatus(report.status, language),
-      new Date(report.created_at).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB'),
-    ])
+    const unavailable = isArabic ? 'غير متاح' : 'Not available'
 
-    const tableRows = [headers, ...rows].map((row, index) =>
-      `<tr>${row.map((cell) => index === 0
-        ? `<th>${escapeHtml(String(cell ?? ''))}</th>`
-        : `<td>${escapeHtml(String(cell ?? ''))}</td>`
-      ).join('')}</tr>`
-    ).join('')
+    const formatDate = (value?: string | null) => {
+      if (!value) return unavailable
+      const date = new Date(value)
+      return Number.isNaN(date.getTime())
+        ? unavailable
+        : date.toLocaleString(locale)
+    }
+
+    const labels = isArabic
+      ? {
+          title: 'تقرير بلاغ رسمي',
+          subtitle: 'منظومة CivicGuard لإدارة البلاغات المدنية',
+          reportNumber: 'رقم البلاغ',
+          category: 'تصنيف البلاغ',
+          status: 'الحالة الحالية',
+          severity: 'مستوى الخطورة',
+          department: 'الجهة المختصة',
+          date: 'تاريخ تقديم البلاغ',
+          updated: 'آخر تحديث',
+          location: 'المحافظة',
+          description: 'وصف المواطن',
+          imageDescription: 'وصف الصورة',
+          explanation: 'تفسير نتيجة التحليل',
+          confidence: 'درجة ثقة التحليل',
+          manualReview: 'مراجعة بشرية مطلوبة',
+          yes: 'نعم',
+          no: 'لا',
+          evidence: 'الصورة المرفقة بالبلاغ',
+          footer: 'تم إنشاء هذا التقرير إلكترونيًا بواسطة منظومة CivicGuard.',
+          locationUnavailable: 'تعذر تحديد المحافظة',
+          noDescription: 'لم يقدم المواطن وصفًا نصيًا.',
+          noImage: 'لا توجد صورة مرفقة بهذا البلاغ.',
+          officialCopy: 'نسخة رسمية للطباعة',
+          reportsTitle: 'تقرير البلاغات',
+          total: 'عدد البلاغات:',
+        }
+      : {
+          title: 'Official Civic Issue Report',
+          subtitle: 'CivicGuard Civic Reporting and Management System',
+          reportNumber: 'Report Number',
+          category: 'Report Category',
+          status: 'Current Status',
+          severity: 'Severity Level',
+          department: 'Responsible Department',
+          date: 'Submission Date',
+          updated: 'Last Updated',
+          location: 'Governorate',
+          description: 'Citizen Description',
+          imageDescription: 'Image Description',
+          explanation: 'AI Analysis Explanation',
+          confidence: 'AI Confidence',
+          manualReview: 'Manual Review Required',
+          yes: 'Yes',
+          no: 'No',
+          evidence: 'Attached Report Evidence',
+          footer: 'This report was electronically generated by CivicGuard.',
+          locationUnavailable: 'Governorate could not be determined',
+          noDescription: 'No text description was provided by the citizen.',
+          noImage: 'No image is attached to this report.',
+          officialCopy: 'Official Print Copy',
+          reportsTitle: 'CivicGuard Reports',
+          total: 'Total reports:',
+        }
+
+    // Multiple reports: preserve tabular printing.
+    if (reportsToPrint.length > 1) {
+      const headers = isArabic
+        ? ['رقم البلاغ', 'الفئة', 'وصف الصورة', 'الحالة', 'التاريخ']
+        : ['Report ID', 'Category', 'Image Description', 'Status', 'Date']
+
+      const rows = reportsToPrint.map((report) => [
+        report.report_code,
+        report.category
+          ? translateCategory(report.category, language)
+          : getTranslation(language, 'uncategorized'),
+        report.image_description?.trim() || unavailable,
+        translateStatus(report.status, language),
+        formatDate(report.created_at),
+      ])
+
+      printWindow.document.write(`
+        <!doctype html>
+        <html lang="${language}" dir="${isArabic ? 'rtl' : 'ltr'}">
+        <head>
+          <meta charset="utf-8">
+          <title>${escapeHtml(labels.reportsTitle)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 24px; color: #172033; }
+            h2 { margin-bottom: 18px; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid #ccc; padding: 8px; text-align: start; }
+            th { background: #eef2f7; }
+            tr { break-inside: avoid; }
+            @media print { body { padding: 0; } }
+          </style>
+        </head>
+        <body>
+          <h2>${escapeHtml(labels.reportsTitle)}</h2>
+          <p>${escapeHtml(labels.total)} ${reportsToPrint.length}</p>
+          <table>
+            <thead>
+              <tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+            </thead>
+            <tbody>
+              ${rows.map(row => `<tr>${row.map(cell => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}
+            </tbody>
+          </table>
+          <script>window.onload = () => window.print();</script>
+        </body>
+        </html>
+      `)
+
+      printWindow.document.close()
+      return
+    }
+
+    // Single report: formal A4 document.
+    const report = reportsToPrint[0]
+
+    let governorateName = ''
+    let signedImageUrl: string | null = null
+
+    // Resolve governorate from the existing Egypt GeoJSON.
+    if (
+      typeof report.latitude === 'number' &&
+      typeof report.longitude === 'number' &&
+      Number.isFinite(report.latitude) &&
+      Number.isFinite(report.longitude)
+    ) {
+      try {
+        const response = await fetch('/egypt-governorates.geojson')
+        if (!response.ok) {
+          throw new Error(`GeoJSON request failed: ${response.status}`)
+        }
+
+        const geojson = await response.json() as {
+          features?: Array<{
+            properties?: { name?: string }
+            geometry?: {
+              type?: string
+              coordinates?: unknown
+            }
+          }>
+        }
+
+        const pointInRing = (
+          longitude: number,
+          latitude: number,
+          ring: number[][],
+        ): boolean => {
+          let inside = false
+
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [xi, yi] = ring[i]
+            const [xj, yj] = ring[j]
+
+            const intersects =
+              (yi > latitude) !== (yj > latitude) &&
+              longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi
+
+            if (intersects) inside = !inside
+          }
+
+          return inside
+        }
+
+        const pointInPolygon = (
+          longitude: number,
+          latitude: number,
+          rings: number[][][],
+        ): boolean => {
+          if (!rings.length || !pointInRing(longitude, latitude, rings[0])) {
+            return false
+          }
+
+          return !rings.slice(1).some((hole) =>
+            pointInRing(longitude, latitude, hole),
+          )
+        }
+
+        const matchesFeature = (feature: {
+          geometry?: { type?: string; coordinates?: unknown }
+        }): boolean => {
+          const geometry = feature.geometry
+          if (!geometry?.coordinates) return false
+
+          if (geometry.type === 'Polygon') {
+            return pointInPolygon(
+              report.longitude!,
+              report.latitude!,
+              geometry.coordinates as number[][][],
+            )
+          }
+
+          if (geometry.type === 'MultiPolygon') {
+            return (geometry.coordinates as number[][][][]).some((polygon) =>
+              pointInPolygon(
+                report.longitude!,
+                report.latitude!,
+                polygon,
+              ),
+            )
+          }
+
+          return false
+        }
+
+        const feature = geojson.features?.find(matchesFeature)
+        governorateName = feature?.properties?.name ?? ''
+      } catch (error) {
+        console.error('[CivicGuard Print] Governorate lookup failed:', error)
+      }
+    }
+
+    // Generate a temporary signed URL for private report evidence.
+    if (report.image_path) {
+      try {
+        const { data, error } = await supabase.storage
+          .from('report-images')
+          .createSignedUrl(report.image_path, 300)
+
+        if (error) throw error
+        signedImageUrl = data.signedUrl
+      } catch (error) {
+        console.error('[CivicGuard Print] Image URL failed:', error)
+      }
+    }
+
+    const governorateTranslations: Record<string, string> = {
+      'Cairo': 'القاهرة',
+      'Giza': 'الجيزة',
+      'Alexandria': 'الإسكندرية',
+      'Qalyubia': 'القليوبية',
+      'Qalubia': 'القليوبية',
+      'Beheira': 'البحيرة',
+      'Matrouh': 'مطروح',
+      'Damietta': 'دمياط',
+      'Dakahlia': 'الدقهلية',
+      'Kafr el-Sheikh': 'كفر الشيخ',
+      'Kafr El Sheikh': 'كفر الشيخ',
+      'Gharbia': 'الغربية',
+      'Monufia': 'المنوفية',
+      'Al Sharqia': 'الشرقية',
+      'Sharqia': 'الشرقية',
+      'Ismailia': 'الإسماعيلية',
+      'Port Said': 'بورسعيد',
+      'Suez': 'السويس',
+      'North Sinai': 'شمال سيناء',
+      'South Sinai': 'جنوب سيناء',
+      'Faiyum': 'الفيوم',
+      'Fayoum': 'الفيوم',
+      'Beni Suef': 'بني سويف',
+      'Minya': 'المنيا',
+      'Assiut': 'أسيوط',
+      'Asyut': 'أسيوط',
+      'Sohag': 'سوهاج',
+      'Qena': 'قنا',
+      'Luxor': 'الأقصر',
+      'Aswan': 'أسوان',
+      'Red Sea': 'البحر الأحمر',
+      'New Valley': 'الوادي الجديد',
+      'South Valley': 'جنوب الوادي',
+    }
+
+    const displayGovernorate = governorateName
+      ? (isArabic
+          ? governorateTranslations[governorateName.trim()] ?? governorateName
+          : governorateName)
+      : labels.locationUnavailable
+
+    const displayCategory = report.category
+      ? translateCategory(report.category, language)
+      : getTranslation(language, 'uncategorized')
+
+    const displaySeverity = report.severity
+      ? translateSeverity(report.severity, language)
+      : unavailable
+
+    const displayDepartment = translateDepartment(report.department, language)
+
+    const displayDescription =
+      report.description?.trim() || labels.noDescription
+
+    const displayImageDescription =
+      report.image_description?.trim() || unavailable
+
+    const displayExplanation =
+      report.explanation?.trim() || unavailable
+
+    const confidence = typeof report.confidence === 'number'
+      ? `${Math.round(report.confidence <= 1
+          ? report.confidence * 100
+          : report.confidence)}%`
+      : unavailable
+
+    const field = (label: string, value: string, wide = false) => `
+      <div class="field ${wide ? 'wide' : ''}">
+        <div class="field-label">${escapeHtml(label)}</div>
+        <div class="field-value">${escapeHtml(value)}</div>
+      </div>
+    `
+
+    const imageSection = signedImageUrl
+      ? `
+        <section class="evidence-section">
+          <h2>${escapeHtml(labels.evidence)}</h2>
+          <img class="evidence-image"
+            src="${escapeHtml(signedImageUrl)}"
+            alt="${escapeHtml(labels.evidence)}">
+        </section>
+      `
+      : `
+        <section class="evidence-section">
+          <h2>${escapeHtml(labels.evidence)}</h2>
+          <p class="muted">${escapeHtml(labels.noImage)}</p>
+        </section>
+      `
 
     printWindow.document.write(`
       <!doctype html>
-      <html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">
+      <html lang="${language}" dir="${isArabic ? 'rtl' : 'ltr'}">
       <head>
         <meta charset="utf-8">
-        <title>${language === 'ar' ? '\u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0628\u0644\u0627\u063A\u0627\u062A' : 'CivicGuard Reports'}</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>${escapeHtml(labels.title)} - ${escapeHtml(report.report_code)}</title>
         <style>
-          body { font-family: Arial, sans-serif; padding: 24px; }
-          h2 { margin-bottom: 18px; }
-          table { width: 100%; border-collapse: collapse; }
-          th, td { border: 1px solid #ccc; padding: 8px; text-align: start; }
-          th { background: #eef2f7; }
-          tr { break-inside: avoid; }
-          @media print { body { padding: 0; } }
+          @page {
+            size: A4;
+            margin: 14mm 15mm;
+          }
+
+          * {
+            box-sizing: border-box;
+          }
+
+          body {
+            margin: 0;
+            color: #263449;
+            background: #fff;
+            font-family: Tahoma, Arial, sans-serif;
+            font-size: 12px;
+            line-height: 1.8;
+          }
+
+          .document {
+            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto;
+          }
+
+          .top-line {
+            height: 7px;
+            background: linear-gradient(90deg, #1E3A87 0%, #1B7193 65%, #0E796E 100%);
+            margin-bottom: 24px;
+            border-radius: 4px;
+          }
+
+          .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            border-bottom: 2px solid #1E3A87;
+            padding-bottom: 18px;
+            margin-bottom: 24px;
+          }
+
+          .brand {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            color: #1E3A87;
+            font-size: 23px;
+            font-weight: 800;
+          }
+
+          .brand-logo {
+            width: 62px;
+            height: 62px;
+            object-fit: contain;
+            flex: 0 0 auto;
+          }
+
+          .brand-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+          }
+
+          .subtitle {
+            color: #64748B;
+            font-size: 10px;
+            font-weight: 400;
+          }
+
+          .document-label {
+            border: 1px solid #C7D7E8;
+            border-inline-start: 3px solid #1B7193;
+            border-radius: 7px;
+            padding: 7px 12px;
+            color: #1E3A87;
+            background: #F3F7FB;
+            font-size: 10px;
+            font-weight: 700;
+            white-space: nowrap;
+          }
+
+          h1 {
+            margin: 0 0 5px;
+            color: #1E3A87;
+            font-size: 23px;
+            font-weight: 800;
+            line-height: 1.5;
+          }
+
+          .report-code {
+            display: inline-block;
+            color: #1B7193;
+            background: #EAF3F7;
+            border: 1px solid #D5E7EF;
+            border-radius: 6px;
+            padding: 3px 10px;
+            margin-bottom: 8px;
+            font-weight: 700;
+            font-size: 13px;
+            direction: ltr;
+            unicode-bidi: embed;
+          }
+
+          .section {
+            margin-top: 23px;
+            break-inside: avoid;
+          }
+
+          .section h2,
+          .evidence-section h2 {
+            color: #1E3A87;
+            font-size: 13px;
+            font-weight: 800;
+            border-bottom: 1px solid #DCE5F0;
+            border-inline-start: 3px solid #1B7193;
+            padding: 0 10px 7px;
+            margin: 0 0 13px;
+          }
+
+          .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 11px;
+          }
+
+          .field {
+            min-width: 0;
+            border: 1px solid #E1E8F0;
+            border-inline-start: 3px solid #D2DFEC;
+            border-radius: 8px;
+            padding: 10px 12px;
+            background: #F7F9FC;
+            break-inside: avoid;
+          }
+
+          .field.wide {
+            grid-column: 1 / -1;
+          }
+
+          .field-label {
+            color: #64748B;
+            font-size: 10px;
+            font-weight: 600;
+            margin-bottom: 4px;
+          }
+
+          .field-value {
+            color: #243247;
+            font-size: 12px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+          }
+
+          .section:nth-of-type(4) .field {
+            background: #F0F6F8;
+            border-inline-start-color: #1B7193;
+          }
+
+          .evidence-section {
+            margin-top: 24px;
+            break-inside: avoid;
+          }
+
+          .evidence-image {
+            display: block;
+            max-width: 100%;
+            max-height: 90mm;
+            object-fit: contain;
+            margin: 12px auto;
+            padding: 5px;
+            background: #F7F9FC;
+            border: 1px solid #DCE5F0;
+            border-radius: 9px;
+          }
+
+          .muted {
+            color: #64748B;
+            background: #F7F9FC;
+            border: 1px dashed #D5DFEA;
+            border-radius: 7px;
+            padding: 10px 12px;
+          }
+
+          .footer {
+            margin-top: 30px;
+            padding-top: 12px;
+            border-top: 2px solid #DCE5F0;
+            color: #64748B;
+            text-align: center;
+            font-size: 9px;
+          }
+
+          @media screen {
+            body {
+              padding: 20px;
+              background: #E9EEF5;
+            }
+
+            .document {
+              max-width: 210mm;
+              min-height: 297mm;
+              background: #fff;
+              padding: 17mm 15mm;
+              box-shadow: 0 4px 22px rgba(23, 54, 91, .12);
+              border-radius: 3px;
+            }
+          }
+
+          @media print {
+            body {
+              background: #fff;
+              print-color-adjust: exact;
+              -webkit-print-color-adjust: exact;
+            }
+
+            .document {
+              max-width: none;
+              min-height: auto;
+              padding: 0;
+              box-shadow: none;
+              border-radius: 0;
+            }
+
+            .section,
+            .evidence-section,
+            .field {
+              break-inside: avoid;
+            }
+          }
         </style>
       </head>
       <body>
-        <h2>${language === 'ar' ? '\u062A\u0642\u0631\u064A\u0631 \u0627\u0644\u0628\u0644\u0627\u063A\u0627\u062A' : 'CivicGuard Reports'}</h2>
-        <p>${language === 'ar' ? '\u0639\u062F\u062F \u0627\u0644\u0628\u0644\u0627\u063A\u0627\u062A:' : 'Total reports:'} ${reportsToPrint.length}</p>
-        <table><thead>${tableRows.split('</tr>')[0]}</tr></thead>
-        <tbody>${tableRows.split('</tr>').slice(1).join('</tr>')}</tbody></table>
-        <script>window.onload = () => window.print();</script>
+        <main class="document">
+          <div class="top-line"></div>
+
+          <header class="header">
+            <div class="brand">
+              <img class="brand-logo" src="/civicguard-logo.png" alt="CivicGuard Logo">
+              <div class="brand-info">
+                <div>CivicGuard</div>
+                <div class="subtitle">${escapeHtml(labels.subtitle)}</div>
+              </div>
+            </div>
+
+          </header>
+
+          <h1>${escapeHtml(labels.title)}</h1>
+          <div class="report-code">${escapeHtml(report.report_code)}</div>
+
+          <section class="section">
+            <h2>${escapeHtml(isArabic ? 'البيانات الأساسية للبلاغ' : 'Report Information')}</h2>
+            <div class="grid">
+              ${field(labels.reportNumber, report.report_code)}
+              ${field(labels.category, displayCategory)}
+              ${field(labels.status, translateStatus(report.status, language))}
+              ${field(labels.severity, displaySeverity)}
+              ${field(labels.department, displayDepartment)}
+              ${field(labels.location, displayGovernorate)}
+              ${field(labels.date, formatDate(report.created_at))}
+              ${field(labels.updated, formatDate(report.updated_at))}
+            </div>
+          </section>
+
+          <section class="section">
+            <h2>${escapeHtml(isArabic ? 'تفاصيل البلاغ' : 'Report Details')}</h2>
+            <div class="grid">
+              ${field(labels.description, displayDescription, true)}
+              ${field(labels.imageDescription, displayImageDescription, true)}
+            </div>
+          </section>
+
+          <section class="section">
+            <h2>${escapeHtml(isArabic ? 'نتائج التحليل الآلي' : 'AI Analysis Results')}</h2>
+            <div class="grid">
+              ${field(labels.explanation, displayExplanation, true)}
+              ${field(labels.confidence, confidence)}
+              ${field(labels.manualReview, report.requires_manual_review ? labels.yes : labels.no)}
+            </div>
+          </section>
+
+          ${imageSection}
+
+          <footer class="footer">${escapeHtml(labels.footer)}</footer>
+        </main>
+
+        <script>
+          window.onload = () => {
+            const images = Array.from(document.images)
+            Promise.all(images.map((img) => {
+              if (img.complete) return Promise.resolve()
+              return new Promise((resolve) => {
+                img.onload = resolve
+                img.onerror = resolve
+              })
+            })).then(() => {
+              window.focus()
+              window.print()
+            })
+          }
+        </script>
       </body>
       </html>
     `)
+
     printWindow.document.close()
   }
   const filteredReports =
@@ -643,6 +1283,63 @@ const resolvedRate =
   reports.length === 0
     ? 0
     : Math.round((resolvedCount / reports.length) * 100)
+
+  const reportsSearchNormalized = reportsSearch.trim().toLowerCase()
+  const displayedReports = filteredReports.filter((report) => {
+    if (reportsSeverityFilter !== 'all') {
+      const sev = (report.severity ?? '').toLowerCase()
+      if (sev !== reportsSeverityFilter) return false
+    }
+    if (!reportsSearchNormalized) return true
+    const haystack = [
+      report.report_code,
+      report.category ?? '',
+      report.department ?? '',
+      report.image_description ?? '',
+      report.description ?? '',
+      report.status,
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(reportsSearchNormalized)
+  })
+
+  const REPORTS_PAGE_SIZE = 20
+  const totalReportPages = Math.max(1, Math.ceil(displayedReports.length / REPORTS_PAGE_SIZE))
+  const safeReportsPage = Math.min(reportsPage, totalReportPages)
+  const paginatedReports = displayedReports.slice(
+    (safeReportsPage - 1) * REPORTS_PAGE_SIZE,
+    safeReportsPage * REPORTS_PAGE_SIZE,
+  )
+
+  const departmentBreakdown = Object.entries(
+    reports.reduce<Record<string, { total: number; resolved: number }>>((acc, report) => {
+      const dept = report.department?.trim() || 'unassigned'
+      if (!acc[dept]) acc[dept] = { total: 0, resolved: 0 }
+      acc[dept].total += 1
+      if (report.status === 'resolved') acc[dept].resolved += 1
+      return acc
+    }, {}),
+  )
+    .map(([department, counts]) => ({
+      department,
+      label:
+        department === 'unassigned'
+          ? getTranslation(language, 'unassigned')
+          : translateDepartment(department, language),
+      total: counts.total,
+      resolved: counts.resolved,
+      rate: counts.total > 0 ? Math.round((counts.resolved / counts.total) * 100) : 0,
+    }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 6)
+
+  const unreadNotificationsCount = notifications.filter((item) => !item.read).length
+  const filteredNotificationsList = notifications.filter((item) => {
+    if (notificationFilter === 'unread') return !item.read
+    if (notificationFilter === 'read') return item.read
+    return true
+  })
   const statusChartData = Object.entries(
     reports.reduce<Record<string, number>>((counts, report) => {
       const status = report.status || 'unknown'
@@ -726,24 +1423,34 @@ const resolvedRate =
   })()
 
   const chartColors = [
-    '#3977e8',
-    '#18a58b',
-    '#e6a23c',
-    '#e05b67',
-    '#8b6bd6',
-    '#64748b',
-    '#16a6c4',
-    '#a3a3a3',
+    '#17365B',
+    '#C49A45',
+    '#398C87',
+    '#8B6D32',
+    '#4A6F94',
+    '#D9C6A1',
+    '#B85D43',
+    '#6E7F91',
   ]
+
+  const adminDisplayName =
+    profile?.display_name ||
+    profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email?.split('@')[0] ||
+    getTranslation(language, 'administrator')
 
   return (
     <div className="dashboard" dir={language === 'ar' ? 'rtl' : 'ltr'}>
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon">C</div>
-          <div>
-            <h2 className="sidebar-admin-name">{profile?.display_name || profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || getTranslation(language, 'administrator')}</h2>
-            <p>{getTranslation(language, 'adminPortal')}</p>
+          <div className="brand-logo-badge">
+            <img src="/civicguard-logo.png" alt="CivicGuard" className="brand-logo-img" />
+          </div>
+          <div className="sidebar-brand-meta">
+            <h2 className="sidebar-admin-name" title={adminDisplayName}>{adminDisplayName}</h2>
+            {profile?.role && <p>{getTranslation(language, 'administrator')}</p>}
           </div>
         </div>
 
@@ -804,6 +1511,18 @@ const resolvedRate =
     <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" /> {language === 'ar' ? 'المستخدمون والصلاحيات' : 'Users & Permissions'}
   </a>
   <a
+    href="#notifications"
+    className={`nav-link ${activePage === 'notifications' ? 'active' : ''}`}
+    onClick={(event) => {
+      event.preventDefault()
+      navigateToPage('notifications')
+    }}
+  >
+    <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
+    {getTranslation(language, 'notificationCenter')}
+  </a>
+
+  <a
     href="#settings"
     className={`nav-link ${activePage === 'settings' ? 'active' : ''}`}
     onClick={(event) => {
@@ -815,12 +1534,48 @@ const resolvedRate =
   </a>
 </nav>
 
-        <div className="sidebar-bottom"><button type="button" className="sidebar-signout" onClick={handleSignOut}>{getTranslation(language, 'signOut')}</button></div>
+        <div className="sidebar-footer">
+  <div className="sidebar-decoration" aria-hidden="true">
+    <img
+      src="/sidebar-lotus-nile.png"
+      alt=""
+      className="sidebar-decoration-image"
+    />
+  </div>
+
+  <div className="sidebar-bottom">
+    <button
+      type="button"
+      className="sidebar-signout"
+      onClick={handleSignOut}
+    >
+      {getTranslation(language, 'signOut')}
+    </button>
+  </div>
+</div>
       </aside>
 
       <main className="main-content" id="overview">
         <header className="topbar">
-          <div></div>
+          <div className="topbar-context">
+            <span className="topbar-context-dot" aria-hidden="true" />
+            <span className="topbar-context-text">
+              {activePage === 'gis'
+                ? getTranslation(language, 'gisMap')
+                : activePage === 'workorders'
+                  ? language === 'ar' ? 'أوامر العمل' : 'Work Orders'
+                  : activePage === 'reports'
+                    ? getTranslation(language, 'reports')
+                    : activePage === 'overview'
+                      ? language === 'ar' ? 'مؤشرات أداء البلاغات' : 'Report Performance'
+                      : activePage === 'users'
+                        ? language === 'ar' ? 'المستخدمون والصلاحيات' : 'Users & Permissions'
+                        : activePage === 'notifications'
+                          ? getTranslation(language, 'notificationCenter')
+                          : getTranslation(language, 'settings')}
+            </span>
+          </div>
+          <div className="topbar-controls">
           <div className="notification-menu-wrapper">
             <button
               type="button"
@@ -854,7 +1609,9 @@ const resolvedRate =
                 </div>
 
                 {notificationsError && (
-                  <p className="notification-error">{notificationsError}</p>
+                  <p className="notification-error" role="alert">
+                    {getTranslation(language, 'notificationLoadError')}
+                  </p>
                 )}
 
                 {notificationsLoading ? (
@@ -901,7 +1658,7 @@ const resolvedRate =
             )}
           </div>
 
-                    <button
+          <button
             type="button"
             className="language-toggle"
             onClick={() =>
@@ -910,6 +1667,8 @@ const resolvedRate =
           >
             {language === 'ar' ? 'English' : '\u0627\u0644\u0639\u0631\u0628\u064a\u0629'}
           </button>
+
+          </div>
         </header>
 
         {error && (
@@ -918,48 +1677,97 @@ const resolvedRate =
           </p>
         )}
 {activePage === 'overview' && (
-  <section className="analytics-page" id="overview">
-    <section className="analytics-heading">
-      <div>
-        <h2>{language === 'ar' ? '\u0645\u0624\u0634\u0631\u0627\u062a \u0623\u062f\u0627\u0621 \u0627\u0644\u0628\u0644\u0627\u063a\u0627\u062a' : 'Report Performance'}</h2>
+  <section className="analytics-page cg-module-page" id="overview">
+    <header className="cg-module-header">
+      <div className="cg-module-header-copy">
+        <span className="cg-module-eyebrow">
+          {language === 'ar' ? 'تحليلات الأداء التنفيذية' : 'Operational Performance & KPIs'}
+        </span>
+        <h2>
+          <BarChart3 size={22} className="cg-module-title-icon" aria-hidden="true" />
+          <span>{language === 'ar' ? 'مؤشرات أداء البلاغات' : 'Report Performance'}</span>
+        </h2>
         <p>
           {language === 'ar'
-            ? '\u0646\u0638\u0631\u0629 \u062a\u062d\u0644\u064a\u0644\u064a\u0629 \u0639\u0644\u0649 \u0627\u0644\u0628\u0644\u0627\u063a\u0627\u062a \u0648\u062d\u0627\u0644\u0627\u062a\u0647\u0627 \u0648\u0627\u062a\u062c\u0627\u0647\u0627\u062a\u0647\u0627.'
-            : 'An analytical view of report volume, status distribution, and trends.'}
+            ? 'نظرة تحليلية شاملة لمعدلات المعالجة والإغلاق وتوزيع البلاغات عبر الجهات.'
+            : 'Live report lifecycle velocity, resolution rate, category distribution, and departmental workload.'}
         </p>
       </div>
-      <div className="analytics-heading-icon">
-        <BarChart3 size={28} aria-hidden="true" />
+      <div className="cg-module-actions">
+        <button
+          type="button"
+          className="cg-btn cg-btn-secondary"
+          onClick={() => void loadReportsFromApi()}
+          disabled={reportsLoading}
+        >
+          <RefreshCw size={15} className={reportsLoading ? 'cg-spin' : ''} aria-hidden="true" />
+          <span>{reportsLoading ? getTranslation(language, 'loading') : getTranslation(language, 'refreshReports')}</span>
+        </button>
       </div>
-    </section>
+    </header>
 
-    <section className="stats-grid analytics-stats-grid">
-      <article className="stat-card">
-        <p>{getTranslation(language, 'totalReports')}</p>
-        <h3>{formatDashboardNumber(reports.length, language)}</h3>
+    <section className="cg-kpi-grid cg-kpi-grid--overview">
+      <article className="cg-kpi-card cg-kpi-card--navy">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'totalReports')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><FileText size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(reports.length, language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar' ? 'إجمالي البلاغات المسجلة' : 'Total recorded submissions'}
+        </span>
       </article>
-      <article className="stat-card">
-        <p>{getTranslation(language, 'underReview')}</p>
-        <h3>{formatDashboardNumber(countStatus('under_review'), language)}</h3>
+
+      <article className="cg-kpi-card cg-kpi-card--gold">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'underReview')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><Clock3 size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(countStatus('under_review'), language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar'
+            ? `${formatDashboardNumber(reports.length ? Math.round((countStatus('under_review') / reports.length) * 100) : 0, language)}٪ من الإجمالي`
+            : `${reports.length ? Math.round((countStatus('under_review') / reports.length) * 100) : 0}% of total queue`}
+        </span>
       </article>
-      <article className="stat-card">
-        <p>{getTranslation(language, 'inProgress')}</p>
-        <h3>{formatDashboardNumber(countStatus('in_progress'), language)}</h3>
+
+      <article className="cg-kpi-card cg-kpi-card--teal">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'inProgress')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><ClipboardList size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(countStatus('in_progress'), language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar'
+            ? `${formatDashboardNumber(reports.length ? Math.round((countStatus('in_progress') / reports.length) * 100) : 0, language)}٪ قيد التنفيذ`
+            : `${reports.length ? Math.round((countStatus('in_progress') / reports.length) * 100) : 0}% active field work`}
+        </span>
       </article>
-      <article className="stat-card">
-        <p>{getTranslation(language, 'resolved')}</p>
-        <h3>{formatDashboardNumber(resolvedCount, language)}</h3>
+
+      <article className="cg-kpi-card cg-kpi-card--emerald">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'resolved')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><CheckCircle2 size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(resolvedCount, language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar' ? 'بلاغات مكتملة المعالجة' : 'Completed & verified'}
+        </span>
       </article>
-      <article className="stat-card resolution-rate-card">
-        <p>{getTranslation(language, 'resolutionRate')}</p>
-        <h3>
+
+      <article className="cg-kpi-card cg-kpi-card--resolution">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'resolutionRate')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><TrendingUp size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">
           {formatDashboardNumber(resolvedRate, language)}
           <span className="resolution-rate-percent">%</span>
-        </h3>
+        </strong>
         <div className="resolution-rate-track">
           <div className="resolution-rate-fill" style={{ width: `${resolvedRate}%` }} />
         </div>
-        <span>
+        <span className="cg-kpi-meta">
           {formatDashboardNumber(resolvedCount, language)} / {formatDashboardNumber(reports.length, language)}
         </span>
       </article>
@@ -1028,7 +1836,7 @@ const resolvedRate =
                     <Bar
                       dataKey="value"
                       name={language === 'ar' ? '\u0639\u062f\u062f \u0627\u0644\u0628\u0644\u0627\u063a\u0627\u062a' : 'Reports'}
-                      fill="#3977e8"
+                      fill="#17365B"
                       radius={[5, 5, 0, 0]}
                     />
                   </BarChart>
@@ -1050,26 +1858,33 @@ const resolvedRate =
               </h3>
               <p>{language === 'ar' ? '\u0639\u062f\u062f \u0627\u0644\u0628\u0644\u0627\u063a\u0627\u062a \u062d\u0633\u0628 \u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0625\u0646\u0634\u0627\u0621' : 'Reports grouped by creation date'}</p>
             </div>
-            <select
-              className="analytics-trend-period"
-              aria-label={language === 'ar' ? '\u0627\u062e\u062a\u0631 \u0627\u0644\u0641\u062a\u0631\u0629 \u0627\u0644\u0632\u0645\u0646\u064a\u0629' : 'Select trend period'}
-              value={trendPeriod}
-              onChange={(event) => setTrendPeriod(event.target.value as TrendPeriod)}
+            <div
+              className="cg-segmented"
+              role="group"
+              aria-label={language === 'ar' ? 'اختر الفترة الزمنية' : 'Select trend period'}
             >
-              <option value="7d">{language === 'ar' ? '\u0622\u062e\u0631 7 \u0623\u064a\u0627\u0645' : 'Last 7 days'}</option>
-              <option value="30d">{language === 'ar' ? '\u0622\u062e\u0631 30 \u064a\u0648\u0645\u064b\u0627' : 'Last 30 days'}</option>
-              <option value="3m">{language === 'ar' ? '\u0622\u062e\u0631 3 \u0623\u0634\u0647\u0631' : 'Last 3 months'}</option>
-              <option value="6m">{language === 'ar' ? '\u0622\u062e\u0631 6 \u0623\u0634\u0647\u0631' : 'Last 6 months'}</option>
-              <option value="12m">{language === 'ar' ? '\u0622\u062e\u0631 12 \u0634\u0647\u0631\u064b\u0627' : 'Last 12 months'}</option>
-            </select>
+              {(['7d', '30d', '3m', '6m', '12m'] as TrendPeriod[]).map((period) => (
+                <button
+                  key={period}
+                  type="button"
+                  className={trendPeriod === period ? 'active' : ''}
+                  aria-pressed={trendPeriod === period}
+                  onClick={() => setTrendPeriod(period)}
+                >
+                  {language === 'ar'
+                    ? period === '7d' ? '٧ أيام' : period === '30d' ? '٣٠ يومًا' : period === '3m' ? '٣ أشهر' : period === '6m' ? '٦ أشهر' : '١٢ شهرًا'
+                    : period.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="analytics-trend-chart">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={monthlyChartData} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="analyticsTrendFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3977e8" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#3977e8" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#C49A45" stopOpacity={0.32} />
+                    <stop offset="95%" stopColor="#C49A45" stopOpacity={0.03} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -1080,130 +1895,303 @@ const resolvedRate =
                   type="monotone"
                   dataKey="count"
                   name={language === 'ar' ? '\u0639\u062f\u062f \u0627\u0644\u0628\u0644\u0627\u063a\u0627\u062a' : 'Reports'}
-                  stroke="#3977e8"
+                  stroke="#C49A45"
                   strokeWidth={3}
                   fill="url(#analyticsTrendFill)"
-                  activeDot={{ r: 5 }}
+                  activeDot={{ r: 5, fill: '#17365B' }}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </section>
+
+        <section className="analytics-chart-card cg-dept-performance-card">
+          <div className="analytics-chart-heading">
+            <div>
+              <h3>
+                <Building2 size={17} aria-hidden="true" />
+                <span>{language === 'ar' ? 'أداء الجهات المختصة' : 'Department Performance Breakdown'}</span>
+              </h3>
+              <p>
+                {language === 'ar'
+                  ? 'مقارنة حجم البلاغات ونسب الإغلاق للجهات الأعلى نشاطًا'
+                  : 'Report volume and resolution completion across top active departments'}
+              </p>
+            </div>
+          </div>
+          {departmentBreakdown.length > 0 ? (
+            <div className="cg-dept-list">
+              {departmentBreakdown.map((item) => (
+                <div key={item.department} className="cg-dept-row">
+                  <div className="cg-dept-row-meta">
+                    <span className="cg-dept-name">{item.label}</span>
+                    <span className="cg-dept-counts">
+                      {formatDashboardNumber(item.resolved, language)} / {formatDashboardNumber(item.total, language)}
+                      {' · '}
+                      <strong>{formatDashboardNumber(item.rate, language)}%</strong>
+                    </span>
+                  </div>
+                  <div className="cg-dept-track">
+                    <div
+                      className="cg-dept-fill"
+                      style={{
+                        width: `${Math.max(item.rate, item.total > 0 ? 4 : 0)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="analytics-empty">{getTranslation(language, 'noReports')}</p>
+          )}
+        </section>
       </>
     )}
   </section>
 )}{activePage === 'reports' && (
-  <section className="reports-section" id="reports">
-          <div className="section-heading">
-            <div className="reports-heading-copy">
-  <h2>{language === 'ar' ? '\u0627\u0644\u0628\u0644\u0627\u063A\u0627\u062A' : 'Reports'}</h2>
-  <p className="page-description">{getTranslation(language, 'reportsDescription')}</p>
-</div>
+  <section className="cg-module-page cg-reports-page" id="reports">
+    <header className="cg-module-header">
+      <div className="cg-module-header-copy">
+        <span className="cg-module-eyebrow">
+          {language === 'ar' ? 'السجل التشغيلي للبلاغات' : 'Reports Registry & Triage'}
+        </span>
+        <h2>
+          <FileText size={22} className="cg-module-title-icon" aria-hidden="true" />
+          <span>{language === 'ar' ? 'البلاغات' : 'Reports'}</span>
+        </h2>
+        <p>{getTranslation(language, 'reportsDescription')}</p>
+      </div>
 
-            <div className="reports-toolbar">
-  <div className="reports-actions">
-<button
-              type="button"
-              onClick={exportReportsCsv}
-              disabled={filteredReports.length === 0}
-              className="export-button"
-            >
-              {language === 'ar' ? '\u062A\u0635\u062F\u064A\u0631 CSV' : 'Export CSV'}
-            </button>
-            <button
-              type="button"
-              onClick={printReports}
-              disabled={filteredReports.length === 0}
-              className="export-button"
-            >
-              {language === 'ar'
-                ? `\u0637\u0628\u0627\u0639\u0629${selectedReportIds.size > 0 ? ` (${formatDashboardNumber(selectedReportIds.size, language)})` : ''}`
-                : `Print${selectedReportIds.size > 0 ? ` (${selectedReportIds.size} selected)` : ''}`}
-            </button>
-  </div>
-  <div className="reports-filter">
-<select
-              aria-label={getTranslation(language, 'filterByStatus')}
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            >
-              <option value="all">{getTranslation(language, 'allStatuses')}</option>
-              <option value="submitted">{translateStatus('submitted', language)}</option>
-              <option value="ai_analyzed">{translateStatus('ai_analyzed', language)}</option>
-              <option value="assigned">{translateStatus('assigned', language)}</option>
-              <option value="under_review">{translateStatus('under_review', language)}</option>
-              <option value="in_progress">{translateStatus('in_progress', language)}</option>
-              <option value="resolved">{translateStatus('resolved', language)}</option>
-              <option value="rejected">{translateStatus('rejected', language)}</option>
-              <option value="manual_review_required">
-                {translateStatus('manual_review_required', language)}
-              </option>
-            </select>
-  </div>
-</div>
-          </div>
+      <div className="cg-module-actions">
+        <button
+          type="button"
+          className="cg-btn cg-btn-secondary"
+          onClick={() => void loadReportsFromApi()}
+          disabled={reportsLoading}
+        >
+          <RefreshCw size={15} className={reportsLoading ? 'cg-spin' : ''} aria-hidden="true" />
+          <span>{getTranslation(language, 'refreshReports')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={exportReportsCsv}
+          disabled={filteredReports.length === 0}
+          className="cg-btn cg-btn-secondary"
+        >
+          <Download size={15} aria-hidden="true" />
+          <span>{language === 'ar' ? 'تصدير CSV' : 'Export CSV'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={printReports}
+          disabled={filteredReports.length === 0}
+          className="cg-btn cg-btn-primary"
+        >
+          <Printer size={15} aria-hidden="true" />
+          <span>
+            {language === 'ar'
+              ? `طباعة${selectedReportIds.size > 0 ? ` (${formatDashboardNumber(selectedReportIds.size, language)})` : ''}`
+              : `Print${selectedReportIds.size > 0 ? ` (${selectedReportIds.size})` : ''}`}
+          </span>
+        </button>
+      </div>
+    </header>
 
-          {reportsLoading && (
-            <p className="empty-state">{getTranslation(language, 'loading')}</p>
-          )}
+    <div className="cg-kpi-grid">
+      <article className="cg-kpi-card cg-kpi-card--navy">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'totalReports')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><FileText size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(reports.length, language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar'
+            ? `${formatDashboardNumber(displayedReports.length, language)} مطابق للتصفية`
+            : `${displayedReports.length} matching current view`}
+        </span>
+      </article>
 
-          {reportsError && (
-            <p className="auth-error" role="alert">
-              {reportsError}
-            </p>
-          )}
+      <article className="cg-kpi-card cg-kpi-card--gold">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'underReview')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><Clock3 size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(countStatus('under_review'), language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar' ? 'تحتاج مراجعة إدارية' : 'Awaiting triage review'}
+        </span>
+      </article>
 
-          {!reportsLoading && !reportsError && (
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th className="report-select-cell">
-                      <input
-                        type="checkbox"
-                        aria-label={language === 'ar' ? '\u062A\u062D\u062F\u064A\u062F \u0643\u0644 \u0627\u0644\u0628\u0644\u0627\u063A\u0627\u062A \u0627\u0644\u0638\u0627\u0647\u0631\u0629' : 'Select all visible reports'}
-                        checked={filteredReports.length > 0 && filteredReports.every((report) => selectedReportIds.has(report.id))}
-                        onChange={(event) => {
-                          setSelectedReportIds((current) => {
-                            const next = new Set(current)
-                            filteredReports.forEach((report) => {
-                              if (event.target.checked) next.add(report.id)
-                              else next.delete(report.id)
-                            })
-                            return next
+      <article className="cg-kpi-card cg-kpi-card--teal">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'inProgress')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><ClipboardList size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(countStatus('in_progress'), language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar' ? 'قيد المعالجة الميدانية' : 'Active execution'}
+        </span>
+      </article>
+
+      <article className="cg-kpi-card cg-kpi-card--emerald">
+        <div className="cg-kpi-top">
+          <span className="cg-kpi-label">{getTranslation(language, 'resolved')}</span>
+          <span className="cg-kpi-icon" aria-hidden="true"><CheckCircle2 size={17} /></span>
+        </div>
+        <strong className="cg-kpi-value">{formatDashboardNumber(resolvedCount, language)}</strong>
+        <span className="cg-kpi-meta">
+          {language === 'ar'
+            ? `معدل الإغلاق ${formatDashboardNumber(resolvedRate, language)}٪`
+            : `${resolvedRate}% overall resolution rate`}
+        </span>
+      </article>
+    </div>
+
+    <div className="cg-command-bar">
+      <div className="cg-toolbar-grid">
+        <div className="cg-search-field">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            value={reportsSearch}
+            onChange={(event) => {
+              setReportsSearch(event.target.value)
+              setReportsPage(1)
+            }}
+            placeholder={
+              language === 'ar'
+                ? 'ابحث برقم البلاغ أو الفئة أو الجهة أو الوصف...'
+                : 'Search by report code, category, department, or AI summary...'
+            }
+            aria-label={language === 'ar' ? 'بحث في البلاغات' : 'Search reports'}
+          />
+        </div>
+
+        <select
+          className="cg-select-control"
+          aria-label={getTranslation(language, 'filterByStatus')}
+          value={filter}
+          onChange={(event) => {
+            setFilter(event.target.value)
+            setReportsPage(1)
+          }}
+        >
+          <option value="all">{getTranslation(language, 'allStatuses')}</option>
+          <option value="submitted">{translateStatus('submitted', language)}</option>
+          <option value="ai_analyzed">{translateStatus('ai_analyzed', language)}</option>
+          <option value="assigned">{translateStatus('assigned', language)}</option>
+          <option value="under_review">{translateStatus('under_review', language)}</option>
+          <option value="in_progress">{translateStatus('in_progress', language)}</option>
+          <option value="resolved">{translateStatus('resolved', language)}</option>
+          <option value="rejected">{translateStatus('rejected', language)}</option>
+          <option value="manual_review_required">
+            {translateStatus('manual_review_required', language)}
+          </option>
+        </select>
+
+        <select
+          className="cg-select-control"
+          aria-label={getTranslation(language, 'severity')}
+          value={reportsSeverityFilter}
+          onChange={(event) => {
+            setReportsSeverityFilter(event.target.value)
+            setReportsPage(1)
+          }}
+        >
+          <option value="all">{getTranslation(language, 'allSeverities')}</option>
+          <option value="critical">{translateSeverity('critical', language)}</option>
+          <option value="high">{translateSeverity('high', language)}</option>
+          <option value="medium">{translateSeverity('medium', language)}</option>
+          <option value="low">{translateSeverity('low', language)}</option>
+        </select>
+
+        {(reportsSearch || filter !== 'all' || reportsSeverityFilter !== 'all') && (
+          <button
+            type="button"
+            className="cg-btn cg-btn-secondary cg-btn-compact"
+            onClick={() => {
+              setReportsSearch('')
+              setFilter('all')
+              setReportsSeverityFilter('all')
+              setReportsPage(1)
+            }}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            <span>{language === 'ar' ? 'إعادة ضبط' : 'Reset'}</span>
+          </button>
+        )}
+      </div>
+    </div>
+
+    <section className="reports-section cg-table-surface">
+      {reportsLoading && (
+        <p className="empty-state">{getTranslation(language, 'loading')}</p>
+      )}
+
+      {reportsError && (
+        <p className="auth-error" role="alert">
+          {reportsError}
+        </p>
+      )}
+
+      {!reportsLoading && !reportsError && (
+        <>
+          <div className="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th className="report-select-cell">
+                    <input
+                      type="checkbox"
+                      aria-label={language === 'ar' ? 'تحديد كل البلاغات الظاهرة' : 'Select all visible reports'}
+                      checked={
+                        paginatedReports.length > 0 &&
+                        paginatedReports.every((report) => selectedReportIds.has(report.id))
+                      }
+                      onChange={(event) => {
+                        setSelectedReportIds((current) => {
+                          const next = new Set(current)
+                          paginatedReports.forEach((report) => {
+                            if (event.target.checked) next.add(report.id)
+                            else next.delete(report.id)
                           })
-                        }}
-                      />
-                    </th>
-                    <th><div className="report-heading-center">{getTranslation(language, 'report')}</div></th>
-                    <th><div className="report-heading-center">{getTranslation(language, 'category')}</div></th>
-                    <th><div className="report-heading-center">{getTranslation(language, 'aiImageDescription')}</div></th>
-                    <th><div className="report-heading-center">{getTranslation(language, 'status')}</div></th>
-                    <th><div className="report-heading-center">{getTranslation(language, 'date')}</div></th>
-                    <th><div className="report-heading-center">{language === 'ar' ? '\u0627\u0644\u0625\u062c\u0631\u0627\u0621\u0627\u062a' : 'ACTIONS'}</div></th>
-                  </tr>
-                </thead>
+                          return next
+                        })
+                      }}
+                    />
+                  </th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'report')}</div></th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'category')}</div></th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'severity')}</div></th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'department')}</div></th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'aiImageDescription')}</div></th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'status')}</div></th>
+                  <th><div className="report-heading-center">{getTranslation(language, 'date')}</div></th>
+                  <th><div className="report-heading-center">{language === 'ar' ? 'الإجراءات' : 'Actions'}</div></th>
+                </tr>
+              </thead>
 
-                <tbody>
-                  {filteredReports.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="empty-state">
-                        <div className="empty-icon">
-                          <FileText size={28} strokeWidth={1.8} aria-hidden="true" />
-                        </div>
-                        <h3>{getTranslation(language, 'noReports')}</h3>
-                        <p>
-                          {getTranslation(language, 'reportsEmptyDescription')}
-                        </p>
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredReports.map((report) => (
-                      <tr key={report.id}>
+              <tbody>
+                {paginatedReports.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="empty-state">
+                      <div className="empty-icon">
+                        <FileText size={28} strokeWidth={1.8} aria-hidden="true" />
+                      </div>
+                      <h3>{getTranslation(language, 'noReports')}</h3>
+                      <p>{getTranslation(language, 'reportsEmptyDescription')}</p>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedReports.map((report) => {
+                    const sevKey = (report.severity ?? '').toLowerCase()
+                    return (
+                      <tr key={report.id} className={selectedReportIds.has(report.id) ? 'is-selected-row' : ''}>
                         <td className="report-select-cell">
                           <input
                             type="checkbox"
-                            aria-label={`${language === 'ar' ? '\u062A\u062D\u062F\u064A\u062F \u0627\u0644\u0628\u0644\u0627\u063A' : 'Select report'} ${report.report_code}`}
+                            aria-label={`${language === 'ar' ? 'تحديد البلاغ' : 'Select report'} ${report.report_code}`}
                             checked={selectedReportIds.has(report.id)}
                             onChange={(event) => {
                               setSelectedReportIds((current) => {
@@ -1216,35 +2204,47 @@ const resolvedRate =
                           />
                         </td>
                         <td>
-                          <strong>{report.report_code}</strong>
+                          <strong className="cg-code-id">{report.report_code}</strong>
                         </td>
-                        <td>{report.category ? translateCategory(report.category, language) : getTranslation(language, 'uncategorized')}</td>
-                        <td><div className="ai-image-description-cell">{report.image_description?.trim() || getTranslation(language, 'noAiImageDescription')}</div></td>
                         <td>
-                          <span className="status-badge">
-                            {translateStatus(report.status, language)}
+                          {report.category
+                            ? translateCategory(report.category, language)
+                            : getTranslation(language, 'uncategorized')}
+                        </td>
+                        <td>
+                          <span className={`cg-severity-pill cg-severity-pill--${sevKey || 'none'}`}>
+                            {report.severity
+                              ? translateSeverity(report.severity, language)
+                              : getTranslation(language, 'notAnalyzed')}
                           </span>
                         </td>
                         <td>
+                          {report.department
+                            ? translateDepartment(report.department, language)
+                            : getTranslation(language, 'unassigned')}
+                        </td>
+                        <td>
+                          <div className="ai-image-description-cell">
+                            {report.image_description?.trim() || getTranslation(language, 'noAiImageDescription')}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`status-badge cg-status-pill cg-status-pill--${report.status}`}>
+                            {translateStatus(report.status, language)}
+                          </span>
+                        </td>
+                        <td className="cg-date-cell">
                           {new Date(report.created_at).toLocaleDateString(
-                            language === 'ar' ? 'ar-EG' : 'en-US'
+                            language === 'ar' ? 'ar-EG' : 'en-US',
                           )}
                         </td>
                         <td>
                           <select
-                            aria-label="Change report status"
+                            className="cg-row-status-select"
+                            aria-label={language === 'ar' ? 'تغيير حالة البلاغ' : 'Change report status'}
                             value={report.status}
                             disabled={updatingId === report.id}
-                            onChange={(e) =>
-                              void handleUpdateStatus(report.id, e.target.value)
-                            }
-                            style={{
-                              padding: '4px 8px',
-                              borderRadius: '6px',
-                              fontSize: '12px',
-                              border: '1px solid #dce3ed',
-                              background: '#fff',
-                            }}
+                            onChange={(e) => void handleUpdateStatus(report.id, e.target.value)}
                           >
                             <option value="submitted">{translateStatus('submitted', language)}</option>
                             <option value="ai_analyzed">{translateStatus('ai_analyzed', language)}</option>
@@ -1259,13 +2259,49 @@ const resolvedRate =
                           </select>
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {displayedReports.length > REPORTS_PAGE_SIZE && (
+            <div className="cg-pagination">
+              <span className="cg-pagination-summary">
+                {language === 'ar'
+                  ? `عرض ${formatDashboardNumber((safeReportsPage - 1) * REPORTS_PAGE_SIZE + 1, language)}–${formatDashboardNumber(Math.min(safeReportsPage * REPORTS_PAGE_SIZE, displayedReports.length), language)} من ${formatDashboardNumber(displayedReports.length, language)}`
+                  : `Showing ${(safeReportsPage - 1) * REPORTS_PAGE_SIZE + 1}–${Math.min(safeReportsPage * REPORTS_PAGE_SIZE, displayedReports.length)} of ${displayedReports.length}`}
+              </span>
+              <div className="cg-pagination-controls">
+                <button
+                  type="button"
+                  className="cg-btn cg-btn-secondary cg-btn-compact"
+                  disabled={safeReportsPage <= 1}
+                  onClick={() => setReportsPage((p) => Math.max(1, p - 1))}
+                >
+                  {language === 'ar' ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+                  <span>{language === 'ar' ? 'السابق' : 'Previous'}</span>
+                </button>
+                <span className="cg-pagination-page">
+                  {formatDashboardNumber(safeReportsPage, language)} / {formatDashboardNumber(totalReportPages, language)}
+                </span>
+                <button
+                  type="button"
+                  className="cg-btn cg-btn-secondary cg-btn-compact"
+                  disabled={safeReportsPage >= totalReportPages}
+                  onClick={() => setReportsPage((p) => Math.min(totalReportPages, p + 1))}
+                >
+                  <span>{language === 'ar' ? 'التالي' : 'Next'}</span>
+                  {language === 'ar' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+                </button>
+              </div>
             </div>
           )}
-        </section>
+        </>
+      )}
+    </section>
+  </section>
 )}
 {activePage === 'gis' && <GISMap language={language} />}
 {activePage === 'workorders' && (
@@ -1288,21 +2324,81 @@ const resolvedRate =
   />
 )}
 {activePage === 'notifications' && (
-  <section className="notifications-page">
-    <div className="notifications-page-heading">
-      <div>
-        <h2>{getTranslation(language, 'notificationCenter')}</h2>
+  <section className="cg-module-page notifications-page">
+    <header className="cg-module-header">
+      <div className="cg-module-header-copy">
+        <span className="cg-module-eyebrow">
+          {language === 'ar' ? 'التنبيهات والمتابعة الفورية' : 'Alerts & System Feed'}
+        </span>
+        <h2>
+          <Bell size={22} className="cg-module-title-icon" aria-hidden="true" />
+          <span>{getTranslation(language, 'notificationCenter')}</span>
+        </h2>
         <p>{getTranslation(language, 'notificationsDescription')}</p>
       </div>
 
-      <button
-        type="button"
-        className="notifications-mark-all"
-        onClick={() => void markAllNotificationsRead()}
-        disabled={notificationsLoading || !notifications.some((item) => !item.read)}
-      >
-        {getTranslation(language, 'markAllAsRead')}
-      </button>
+      <div className="cg-module-actions">
+        <button
+          type="button"
+          className="cg-btn cg-btn-secondary"
+          onClick={() => void loadNotifications()}
+          disabled={notificationsLoading}
+        >
+          <RefreshCw size={15} className={notificationsLoading ? 'cg-spin' : ''} aria-hidden="true" />
+          <span>{language === 'ar' ? 'تحديث' : 'Refresh'}</span>
+        </button>
+        <button
+          type="button"
+          className="cg-btn cg-btn-primary notifications-mark-all"
+          onClick={() => void markAllNotificationsRead()}
+          disabled={notificationsLoading || unreadNotificationsCount === 0}
+        >
+          <CheckCircle2 size={15} aria-hidden="true" />
+          <span>{getTranslation(language, 'markAllAsRead')}</span>
+        </button>
+      </div>
+    </header>
+
+    <div className="cg-command-bar cg-notif-toolbar">
+      <div className="cg-notif-summary-pills">
+        <span className="cg-notif-pill">
+          {language === 'ar'
+            ? `الإجمالي: ${formatDashboardNumber(notifications.length, language)}`
+            : `Total: ${notifications.length}`}
+        </span>
+        <span className="cg-notif-pill is-unread-count">
+          {language === 'ar'
+            ? `غير مقروء: ${formatDashboardNumber(unreadNotificationsCount, language)}`
+            : `Unread: ${unreadNotificationsCount}`}
+        </span>
+      </div>
+
+      <div className="cg-segmented" role="group" aria-label={getTranslation(language, 'notificationCenter')}>
+        <button
+          type="button"
+          className={notificationFilter === 'all' ? 'active' : ''}
+          aria-pressed={notificationFilter === 'all'}
+          onClick={() => setNotificationFilter('all')}
+        >
+          {language === 'ar' ? 'الكل' : 'All'}
+        </button>
+        <button
+          type="button"
+          className={notificationFilter === 'unread' ? 'active' : ''}
+          aria-pressed={notificationFilter === 'unread'}
+          onClick={() => setNotificationFilter('unread')}
+        >
+          {language === 'ar' ? 'غير المقروءة' : 'Unread'}
+        </button>
+        <button
+          type="button"
+          className={notificationFilter === 'read' ? 'active' : ''}
+          aria-pressed={notificationFilter === 'read'}
+          onClick={() => setNotificationFilter('read')}
+        >
+          {language === 'ar' ? 'المقروءة' : 'Read'}
+        </button>
+      </div>
     </div>
 
     {notificationsError && (
@@ -1311,48 +2407,71 @@ const resolvedRate =
       </div>
     )}
 
-    {notificationsLoading ? (
-      <div className="notification-empty">
-        {getTranslation(language, 'loading')}
-      </div>
-    ) : notifications.length === 0 ? (
-      <div className="notification-empty">
-        {getTranslation(language, 'noNotifications')}
-      </div>
-    ) : (
-      <div className="notification-page-list">
-        {notifications.map((item) => (
-          <article
-            key={item.id}
-            className={`notification-card ${item.read ? 'is-read' : 'is-unread'}`}
-          >
-            <div className="notification-item">
-              <div className="notification-content">
-                <h3>{item.title}</h3>
-                {item.body && <p>{item.body}</p>}
-                <small>
-                  {new Date(item.created_at).toLocaleString(
-                    language === 'ar' ? 'ar-EG' : 'en-GB'
+    <div className="cg-notif-feed-surface">
+      {notificationsLoading ? (
+        <div className="notification-empty">
+          {getTranslation(language, 'loading')}
+        </div>
+      ) : filteredNotificationsList.length === 0 ? (
+        <div className="notification-empty cg-notif-empty">
+          <Bell size={28} strokeWidth={1.7} aria-hidden="true" />
+          <p>{getTranslation(language, 'noNotifications')}</p>
+        </div>
+      ) : (
+        <div className="notification-page-list">
+          {filteredNotificationsList.map((item) => {
+            const typeKey = (item.type || '').toLowerCase()
+            return (
+              <article
+                key={item.id}
+                className={`notification-card cg-notif-card ${item.read ? 'is-read' : 'is-unread'}`}
+              >
+                <div className="cg-notif-icon-well" aria-hidden="true">
+                  {typeKey.includes('work') ? (
+                    <ClipboardList size={18} />
+                  ) : typeKey.includes('alert') || typeKey.includes('urgent') ? (
+                    <AlertCircle size={18} />
+                  ) : typeKey.includes('resolve') ? (
+                    <CheckCircle2 size={18} />
+                  ) : (
+                    <Bell size={18} />
                   )}
-                </small>
-              </div>
+                </div>
 
-              {!item.read && (
-                <button
-                  type="button"
-                  className="notification-mark-read"
-                  aria-label={getTranslation(language, 'markAsRead')}
-                  onClick={() => void markNotificationRead(item.id)}
-                >
-                  <Check size={16} aria-hidden="true" />
-                  {getTranslation(language, 'markAsRead')}
-                </button>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
-    )}
+                <div className="notification-content cg-notif-body">
+                  <div className="cg-notif-title-row">
+                    <h3>{item.title}</h3>
+                    {!item.read && (
+                      <span className="cg-notif-unread-badge">
+                        {language === 'ar' ? 'جديد' : 'New'}
+                      </span>
+                    )}
+                  </div>
+                  {item.body && <p>{item.body}</p>}
+                  <small>
+                    {new Date(item.created_at).toLocaleString(
+                      language === 'ar' ? 'ar-EG' : 'en-GB',
+                    )}
+                  </small>
+                </div>
+
+                {!item.read && (
+                  <button
+                    type="button"
+                    className="notification-mark-read cg-btn cg-btn-secondary cg-btn-compact"
+                    aria-label={getTranslation(language, 'markAsRead')}
+                    onClick={() => void markNotificationRead(item.id)}
+                  >
+                    <Check size={15} aria-hidden="true" />
+                    <span>{getTranslation(language, 'markAsRead')}</span>
+                  </button>
+                )}
+              </article>
+            )
+          })}
+        </div>
+      )}
+    </div>
   </section>
 )}
 {activePage === 'settings' && user && profile && (
@@ -1369,7 +2488,11 @@ const resolvedRate =
     }}
   />
 )}
-        <footer>{language === 'ar' ? 'CivicGuard \u00B7 \u0628\u0648\u0627\u0628\u0629 \u0627\u0644\u0625\u062f\u0627\u0631\u0629' : 'CivicGuard \u00B7 Admin Portal'}</footer>
+        <footer className="dashboard-footer">
+          <span>
+            {language === 'ar' ? 'CivicGuard · بوابة الإدارة' : 'CivicGuard · Admin Portal'}
+          </span>
+        </footer>
       </main>
     </div>
   )

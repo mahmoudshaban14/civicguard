@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { User } from '@supabase/supabase-js'
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Check,
   ChevronDown,
+  Circle,
   Clock3,
   Edit3,
+  Eye,
+  EyeOff,
   History,
   Info,
   KeyRound,
@@ -27,10 +30,306 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
-import { adminApiClient } from './lib/api'
+import { adminApiClient, type ApiClientError } from './lib/api'
 import { supabase } from './lib/supabase'
 import { translateDepartment, type Language } from './i18n'
 import './UsersPermissions.css'
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+/** Normalizes Arabic-Indic (U+0660-0669) and Persian (U+06F0-06F9) digits to ASCII 0-9. */
+function toWesternDigits(value: string): string {
+  return value.replace(/[٠-٩۰-۹]/g, (digit) => {
+    const code = digit.charCodeAt(0)
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660)
+  })
+}
+
+function getPasswordRuleChecks(password: string) {
+  return {
+    length: password.length >= 10 && password.length <= 128,
+    uppercase: /[A-Z]/.test(password),
+    lowercase: /[a-z]/.test(password),
+    special: /[^A-Za-z0-9]/.test(password),
+  }
+}
+
+type CreateFieldName =
+  | 'full_name'
+  | 'email'
+  | 'password'
+  | 'national_id'
+  | 'role'
+  | 'department_id'
+
+type CreateFieldErrorKey =
+  | 'valFullNameRequired'
+  | 'valFullNameShort'
+  | 'valFullNameLong'
+  | 'valEmailInvalid'
+  | 'valEmailAlreadyExists'
+  | 'valPasswordTooShort'
+  | 'valPasswordTooLong'
+  | 'valPasswordUppercase'
+  | 'valPasswordLowercase'
+  | 'valPasswordSpecial'
+  | 'valPasswordPolicy'
+  | 'valNationalIdInvalid'
+  | 'valNationalIdAlreadyExists'
+  | 'valRoleRequired'
+  | 'valRoleInvalid'
+  | 'valDepartmentRequired'
+  | 'valDepartmentInvalid'
+
+type CreateGeneralErrorKey =
+  | 'errUserCreationFailed'
+  | 'errProfileCreationFailed'
+  | 'errDepartmentLookupFailed'
+  | 'errCreateForbidden'
+  | 'errRateLimit'
+  | 'errNetwork'
+  | 'errServer'
+  | 'errInvalidRequest'
+  | 'sessionExpired'
+
+type ActionFeedbackKey =
+  | 'createUserSuccess'
+  | 'editSuccess'
+  | 'deptUpdateSuccess'
+  | 'statusActivateSuccess'
+  | 'statusDeactivateSuccess'
+  | 'rolePromoteSuccess'
+  | 'nameValidationEmpty'
+  | 'nameValidationShort'
+  | 'nameValidationLong'
+  | 'nameUnchanged'
+  | 'editGenericError'
+  | 'deptUnchanged'
+  | 'deptUpdateError'
+  | 'deptActiveWorkOrdersError'
+  | 'valDepartmentInvalid'
+  | 'errDepartmentLookupFailed'
+  | 'cannotDeactivateSelf'
+  | 'statusUpdateError'
+  | 'rolePromoteConflict'
+  | 'rolePromoteInvalid'
+  | 'rolePromoteError'
+  | 'sessionExpired'
+  | 'errCreateForbidden'
+  | 'errRateLimit'
+  | 'errNetwork'
+  | 'errServer'
+
+interface CreateFormValues {
+  full_name: string
+  email: string
+  password: string
+  national_id: string
+  role: '' | 'admin' | 'department_manager' | 'employee'
+  department_id: string
+}
+
+const CREATE_FIELD_ORDER: CreateFieldName[] = [
+  'full_name',
+  'email',
+  'password',
+  'national_id',
+  'role',
+  'department_id',
+]
+
+function validateSingleCreateField(
+  field: CreateFieldName,
+  values: CreateFormValues,
+): CreateFieldErrorKey | undefined {
+  switch (field) {
+    case 'full_name': {
+      const trimmed = values.full_name.trim()
+      if (!trimmed) return 'valFullNameRequired'
+      if (trimmed.length < 2) return 'valFullNameShort'
+      if (trimmed.length > 120) return 'valFullNameLong'
+      return undefined
+    }
+    case 'email': {
+      const trimmed = values.email.trim()
+      if (!trimmed || trimmed.length > 254 || !EMAIL_PATTERN.test(trimmed)) {
+        return 'valEmailInvalid'
+      }
+      return undefined
+    }
+    case 'password': {
+      if (values.password.length < 10) return 'valPasswordTooShort'
+      if (values.password.length > 128) return 'valPasswordTooLong'
+      if (!/[A-Z]/.test(values.password)) return 'valPasswordUppercase'
+      if (!/[a-z]/.test(values.password)) return 'valPasswordLowercase'
+      if (!/[^A-Za-z0-9]/.test(values.password)) return 'valPasswordSpecial'
+      return undefined
+    }
+    case 'national_id': {
+      const normalized = toWesternDigits(values.national_id.trim())
+      if (!/^\d{14}$/.test(normalized)) return 'valNationalIdInvalid'
+      return undefined
+    }
+    case 'role': {
+      if (
+        values.role !== 'admin' &&
+        values.role !== 'department_manager' &&
+        values.role !== 'employee'
+      ) {
+        return 'valRoleRequired'
+      }
+      return undefined
+    }
+    case 'department_id': {
+      if (
+        (values.role === 'department_manager' || values.role === 'employee') &&
+        !values.department_id
+      ) {
+        return 'valDepartmentRequired'
+      }
+      return undefined
+    }
+  }
+}
+
+function validateAllCreateFields(
+  values: CreateFormValues,
+): Partial<Record<CreateFieldName, CreateFieldErrorKey>> {
+  const errors: Partial<Record<CreateFieldName, CreateFieldErrorKey>> = {}
+  for (const field of CREATE_FIELD_ORDER) {
+    const err = validateSingleCreateField(field, values)
+    if (err) errors[field] = err
+  }
+  return errors
+}
+
+function mapCreateUserApiError(err: unknown): {
+  fieldErrors: Partial<Record<CreateFieldName, CreateFieldErrorKey>>
+  generalError: CreateGeneralErrorKey | null
+} {
+  const apiErr = err as Partial<ApiClientError> | null
+  const code = apiErr?.code
+
+  if (
+    apiErr?.isNetworkError ||
+    code === 'NETWORK_ERROR' ||
+    (err instanceof TypeError && /fetch|network/i.test(err.message))
+  ) {
+    return { fieldErrors: {}, generalError: 'errNetwork' }
+  }
+
+  if (code === 'USER_ALREADY_EXISTS') {
+    return { fieldErrors: { email: 'valEmailAlreadyExists' }, generalError: null }
+  }
+
+  if (code === 'NATIONAL_ID_ALREADY_EXISTS') {
+    return { fieldErrors: { national_id: 'valNationalIdAlreadyExists' }, generalError: null }
+  }
+
+  if (code === 'INVALID_DEPARTMENT') {
+    return { fieldErrors: { department_id: 'valDepartmentInvalid' }, generalError: null }
+  }
+
+  if (code === 'VALIDATION_ERROR' && apiErr?.details?.fieldErrors) {
+    const raw = apiErr.details.fieldErrors
+    const fieldErrors: Partial<Record<CreateFieldName, CreateFieldErrorKey>> = {}
+
+    if (raw.full_name?.length) {
+      const joined = raw.full_name.join(' ')
+      if (/120|at most|<=/i.test(joined)) fieldErrors.full_name = 'valFullNameLong'
+      else if (/2|at least|>=/i.test(joined)) fieldErrors.full_name = 'valFullNameShort'
+      else fieldErrors.full_name = 'valFullNameRequired'
+    }
+
+    if (raw.email?.length) {
+      fieldErrors.email = 'valEmailInvalid'
+    }
+
+    if (raw.password?.length) {
+      const msgs = raw.password
+      if (msgs.length > 1) {
+        fieldErrors.password = 'valPasswordPolicy'
+      } else {
+        const msg = msgs[0] ?? ''
+        if (/128|at most|<=/i.test(msg)) fieldErrors.password = 'valPasswordTooLong'
+        else if (/10|at least.*characters/i.test(msg)) fieldErrors.password = 'valPasswordTooShort'
+        else if (/uppercase/i.test(msg)) fieldErrors.password = 'valPasswordUppercase'
+        else if (/lowercase/i.test(msg)) fieldErrors.password = 'valPasswordLowercase'
+        else if (/special/i.test(msg)) fieldErrors.password = 'valPasswordSpecial'
+        else fieldErrors.password = 'valPasswordPolicy'
+      }
+    }
+
+    if (raw.national_id?.length) {
+      fieldErrors.national_id = 'valNationalIdInvalid'
+    }
+
+    if (raw.role?.length) {
+      fieldErrors.role = 'valRoleInvalid'
+    }
+
+    if (raw.department_id?.length) {
+      const joined = raw.department_id.join(' ')
+      if (/required/i.test(joined)) fieldErrors.department_id = 'valDepartmentRequired'
+      else fieldErrors.department_id = 'valDepartmentInvalid'
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      return { fieldErrors, generalError: null }
+    }
+    return { fieldErrors: {}, generalError: 'errInvalidRequest' }
+  }
+
+  switch (code) {
+    case 'DEPARTMENT_LOOKUP_FAILED':
+      return { fieldErrors: {}, generalError: 'errDepartmentLookupFailed' }
+    case 'USER_CREATION_FAILED':
+      return { fieldErrors: {}, generalError: 'errUserCreationFailed' }
+    case 'PROFILE_CREATION_FAILED':
+      return { fieldErrors: {}, generalError: 'errProfileCreationFailed' }
+    case 'UNAUTHORIZED':
+      return { fieldErrors: {}, generalError: 'sessionExpired' }
+    case 'FORBIDDEN':
+    case 'ACCOUNT_INACTIVE':
+      return { fieldErrors: {}, generalError: 'errCreateForbidden' }
+    case 'RATE_LIMIT_EXCEEDED':
+      return { fieldErrors: {}, generalError: 'errRateLimit' }
+    default:
+      if (apiErr?.status === 401) return { fieldErrors: {}, generalError: 'sessionExpired' }
+      if (apiErr?.status === 403) return { fieldErrors: {}, generalError: 'errCreateForbidden' }
+      if (apiErr?.status === 429) return { fieldErrors: {}, generalError: 'errRateLimit' }
+      return { fieldErrors: {}, generalError: 'errServer' }
+  }
+}
+
+function mapActionApiError(
+  err: unknown,
+  fallbackKey: ActionFeedbackKey,
+): ActionFeedbackKey {
+  const apiErr = err as Partial<ApiClientError> | null
+  const code = apiErr?.code
+
+  if (
+    apiErr?.isNetworkError ||
+    code === 'NETWORK_ERROR' ||
+    (err instanceof TypeError && /fetch|network/i.test(err.message))
+  ) {
+    return 'errNetwork'
+  }
+  if (code === 'UNAUTHORIZED' || apiErr?.status === 401) return 'sessionExpired'
+  if (code === 'FORBIDDEN' || code === 'ACCOUNT_INACTIVE' || apiErr?.status === 403) {
+    return 'errCreateForbidden'
+  }
+  if (code === 'RATE_LIMIT_EXCEEDED' || apiErr?.status === 429) return 'errRateLimit'
+  if (code === 'INVALID_DEPARTMENT') return 'valDepartmentInvalid'
+  if (code === 'DEPARTMENT_LOOKUP_FAILED') return 'errDepartmentLookupFailed'
+  if (code === 'ACTIVE_WORK_ORDERS_CONFLICT') return 'deptActiveWorkOrdersError'
+  if (code === 'CANNOT_DEACTIVATE_SELF') return 'cannotDeactivateSelf'
+  if (code === 'PROMOTION_CONFLICT') return 'rolePromoteConflict'
+  if (code === 'INVALID_PROMOTION') return 'rolePromoteInvalid'
+  if (apiErr?.status && apiErr.status >= 500) return 'errServer'
+  return fallbackKey
+}
 
 export type ManagedUser = {
   id: string
@@ -170,6 +469,38 @@ const copy = {
     creatingUser: 'Creating...',
     createUserSuccess: 'User account created successfully.',
     sessionExpired: 'Your session has expired. Please sign in again.',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
+    pwRuleLength: '10–128 characters',
+    pwRuleUpper: 'At least one uppercase letter (A–Z)',
+    pwRuleLower: 'At least one lowercase letter (a–z)',
+    pwRuleSpecial: 'At least one special character (!@#$...)',
+    // Create User validation & error messages
+    valFullNameRequired: 'Please enter a valid full name.',
+    valFullNameShort: 'Full name must be at least 2 characters.',
+    valFullNameLong: 'Full name must not exceed 120 characters.',
+    valEmailInvalid: 'Please enter a valid email address.',
+    valEmailAlreadyExists: 'An account with this email already exists.',
+    valPasswordTooShort: 'Password must be at least 10 characters.',
+    valPasswordTooLong: 'Password must not exceed 128 characters.',
+    valPasswordUppercase: 'Password must include at least one uppercase letter (A–Z).',
+    valPasswordLowercase: 'Password must include at least one lowercase letter (a–z).',
+    valPasswordSpecial: 'Password must include at least one special character.',
+    valPasswordPolicy: 'Password must be 10–128 characters with uppercase, lowercase, and a special character.',
+    valNationalIdInvalid: 'National ID must contain exactly 14 digits.',
+    valNationalIdAlreadyExists: 'This national ID is already registered.',
+    valRoleRequired: 'Please select a role.',
+    valRoleInvalid: 'Please select a valid staff role.',
+    valDepartmentRequired: 'Please select a department.',
+    valDepartmentInvalid: 'The selected department is invalid or unavailable.',
+    errUserCreationFailed: 'Unable to create the account. Please try again.',
+    errProfileCreationFailed: 'The account profile could not be configured. Please contact an administrator.',
+    errDepartmentLookupFailed: 'Unable to verify the selected department right now. Please try again.',
+    errCreateForbidden: 'You do not have administrator permission to perform this action.',
+    errRateLimit: 'Too many requests. Please wait a moment and try again.',
+    errNetwork: 'Network request failed. Check your connection and try again.',
+    errServer: 'An unexpected server error occurred. Please try again.',
+    errInvalidRequest: 'Please review the highlighted fields and try again.',
     // Edit User modal (Feature 1)
     editModalTitle: 'Edit User Information',
     editModalSubtitle: 'Update user display name and inspect read-only account attributes.',
@@ -188,10 +519,18 @@ const copy = {
     nameValidationLong: 'Display name must not exceed 120 characters.',
     nameUnchanged: 'No changes were made to the display name.',
     editSuccess: 'Display name updated successfully.',
-    editOtherUserRlsNotice:
-      'Database policy note: Direct profile updates via Supabase are currently restricted by RLS to your own profile (auth.uid() = id). Updating another user requires a dedicated backend admin endpoint.',
-    editRejectedError:
-      'Profile update was not applied. Database permissions (RLS) only permit updating your own profile directly, and no backend admin profile-edit endpoint is currently available.',
+    editGenericError: 'Unable to update display name. Please try again.',
+    deptUnchanged: 'Department is unchanged.',
+    deptUpdateSuccess: 'Department updated successfully.',
+    deptUpdateError: 'Unable to update department. Please try again.',
+    deptActiveWorkOrdersError: 'Cannot reassign department while active work orders are assigned to this user.',
+    statusActivateSuccess: 'Account activated successfully.',
+    statusDeactivateSuccess: 'Account deactivated successfully.',
+    cannotDeactivateSelf: 'You cannot deactivate your own administrator account.',
+    statusUpdateError: 'Unable to update account status. Please try again.',
+    rolePromoteConflict: 'User role or department changed concurrently. Refresh and try again.',
+    rolePromoteInvalid: 'This user does not meet the promotion requirements.',
+    rolePromoteError: 'Unable to update user role. Please try again.',
     // Change Role modal (Feature 2)
     roleModalTitle: 'Change User Role',
     roleModalSubtitle: 'Review role transition eligibility against supported backend endpoints.',
@@ -347,6 +686,38 @@ const copy = {
     creatingUser: 'جارٍ الإنشاء...',
     createUserSuccess: 'تم إنشاء حساب المستخدم بنجاح.',
     sessionExpired: 'انتهت جلسة الدخول. يرجى تسجيل الدخول مرة أخرى.',
+    showPassword: 'إظهار كلمة المرور',
+    hidePassword: 'إخفاء كلمة المرور',
+    pwRuleLength: 'من 10 إلى 128 حرفًا',
+    pwRuleUpper: 'حرف إنجليزي كبير واحد على الأقل (A–Z)',
+    pwRuleLower: 'حرف إنجليزي صغير واحد على الأقل (a–z)',
+    pwRuleSpecial: 'رمز خاص واحد على الأقل (!@#$...)',
+    // Create User validation & error messages
+    valFullNameRequired: 'يرجى إدخال الاسم الكامل.',
+    valFullNameShort: 'الاسم الكامل يجب أن يحتوي على حرفين على الأقل.',
+    valFullNameLong: 'الاسم الكامل يجب ألا يتجاوز 120 حرفًا.',
+    valEmailInvalid: 'البريد الإلكتروني غير صحيح.',
+    valEmailAlreadyExists: 'هذا البريد الإلكتروني مسجل بالفعل.',
+    valPasswordTooShort: 'كلمة المرور يجب أن تحتوي على 10 أحرف على الأقل.',
+    valPasswordTooLong: 'كلمة المرور يجب ألا تتجاوز 128 حرفًا.',
+    valPasswordUppercase: 'يجب أن تحتوي كلمة المرور على حرف إنجليزي كبير واحد على الأقل (A–Z).',
+    valPasswordLowercase: 'يجب أن تحتوي كلمة المرور على حرف إنجليزي صغير واحد على الأقل (a–z).',
+    valPasswordSpecial: 'يجب أن تحتوي كلمة المرور على رمز خاص واحد على الأقل.',
+    valPasswordPolicy: 'كلمة المرور يجب أن تكون من 10 إلى 128 حرفًا وتحتوي على حرف كبير وحرف صغير ورمز خاص.',
+    valNationalIdInvalid: 'الرقم القومي يجب أن يتكون من 14 رقمًا.',
+    valNationalIdAlreadyExists: 'هذا الرقم القومي مسجل بالفعل.',
+    valRoleRequired: 'يرجى اختيار الدور.',
+    valRoleInvalid: 'يرجى اختيار دور وظيفي صالح.',
+    valDepartmentRequired: 'يرجى اختيار القسم.',
+    valDepartmentInvalid: 'القسم المختار غير صالح أو غير متاح.',
+    errUserCreationFailed: 'تعذر إنشاء الحساب. يرجى المحاولة مرة أخرى.',
+    errProfileCreationFailed: 'تعذر تهيئة ملف الحساب. يرجى التواصل مع مسؤول النظام.',
+    errDepartmentLookupFailed: 'تعذر التحقق من القسم المختار حاليًا. يرجى المحاولة مرة أخرى.',
+    errCreateForbidden: 'ليس لديك صلاحية تنفيذ هذا الإجراء.',
+    errRateLimit: 'تم تجاوز عدد المحاولات المسموح به. يرجى الانتظار والمحاولة مرة أخرى.',
+    errNetwork: 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت وحاول مرة أخرى.',
+    errServer: 'حدث خطأ غير متوقع في الخادم. يرجى المحاولة مرة أخرى.',
+    errInvalidRequest: 'يرجى مراجعة الحقول المحددة والمحاولة مرة أخرى.',
     // Edit User modal (Feature 1)
     editModalTitle: 'تعديل بيانات المستخدم',
     editModalSubtitle: 'تحديث اسم العرض ومراجعة بيانات الحساب للقراءة فقط.',
@@ -365,10 +736,18 @@ const copy = {
     nameValidationLong: 'يجب ألا يتجاوز اسم العرض 120 حرفًا.',
     nameUnchanged: 'لم يتم إجراء أي تغيير على اسم العرض.',
     editSuccess: 'تم تحديث اسم العرض بنجاح.',
-    editOtherUserRlsNotice:
-      'ملاحظة سياسات قاعدة البيانات: تحديثات الملف الشخصي المباشرة عبر Supabase مقيدة حاليًا بسياسة RLS لصاحب الحساب نفسه فقط (auth.uid() = id). تعديل مستخدم آخر يتطلب واجهة برمجية إدارية في الخادم.',
-    editRejectedError:
-      'لم يتم تطبيق التحديث. صلاحيات قاعدة البيانات (RLS) تسمح فقط بتعديل ملفك الشخصي مباشرة، ولا توجد واجهة برمجية في الخادم لتعديل ملفات المستخدمين الآخرين.',
+    editGenericError: 'تعذر تحديث اسم العرض. يرجى المحاولة مرة أخرى.',
+    deptUnchanged: 'لم يتم تغيير القسم.',
+    deptUpdateSuccess: 'تم تحديث القسم بنجاح.',
+    deptUpdateError: 'تعذر تحديث القسم. يرجى المحاولة مرة أخرى.',
+    deptActiveWorkOrdersError: 'لا يمكن تغيير القسم لوجود أوامر عمل نشطة مسندة لهذا المستخدم.',
+    statusActivateSuccess: 'تم تفعيل الحساب بنجاح.',
+    statusDeactivateSuccess: 'تم إيقاف الحساب بنجاح.',
+    cannotDeactivateSelf: 'لا يمكنك إيقاف حسابك الحالي.',
+    statusUpdateError: 'تعذر تحديث حالة الحساب. يرجى المحاولة مرة أخرى.',
+    rolePromoteConflict: 'تم تعديل دور أو قسم المستخدم بالتزامن. يرجى التحديث والمحاولة مرة أخرى.',
+    rolePromoteInvalid: 'هذا المستخدم لا يستوفي شروط الترقية.',
+    rolePromoteError: 'تعذر تحديث دور المستخدم. يرجى المحاولة مرة أخرى.',
     // Change Role modal (Feature 2)
     roleModalTitle: 'تغيير دور المستخدم',
     roleModalSubtitle: 'مراجعة إمكانية تغيير الدور وفق واجهات البرمجة المتاحة في الخادم.',
@@ -765,8 +1144,8 @@ export default function UsersPermissions({
   const [roleFilter, setRoleFilter] = useState('staff')
   const [departmentFilter, setDepartmentFilter] = useState('all')
 
-  // Feedback Banner
-  const [bannerSuccess, setBannerSuccess] = useState('')
+  // Feedback Banner (used solely when Add User modal closes on completion)
+  const [bannerSuccessKey, setBannerSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
   // Dropdown menu state (with fixed coords to avoid table overflow clipping)
   const [openMenu, setOpenMenu] = useState<{
@@ -784,36 +1163,47 @@ export default function UsersPermissions({
   const [newFullName, setNewFullName] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [showNewPassword, setShowNewPassword] = useState(false)
   const [newNationalId, setNewNationalId] = useState('')
   const [newRole, setNewRole] = useState<'' | 'admin' | 'department_manager' | 'employee'>('')
   const [newDepartmentId, setNewDepartmentId] = useState('')
   const [creatingUser, setCreatingUser] = useState(false)
-  const [createError, setCreateError] = useState('')
+  const [createFieldErrors, setCreateFieldErrors] = useState<
+    Partial<Record<CreateFieldName, CreateFieldErrorKey>>
+  >({})
+  const [createGeneralError, setCreateGeneralError] = useState<CreateGeneralErrorKey | null>(null)
+
+  const fullNameInputRef = useRef<HTMLInputElement | null>(null)
+  const emailInputRef = useRef<HTMLInputElement | null>(null)
+  const passwordInputRef = useRef<HTMLInputElement | null>(null)
+  const nationalIdInputRef = useRef<HTMLInputElement | null>(null)
+  const roleSelectRef = useRef<HTMLSelectElement | null>(null)
+  const departmentSelectRef = useRef<HTMLSelectElement | null>(null)
 
   // Edit User modal fields (Feature 1)
   const [editDisplayName, setEditDisplayName] = useState('')
   const [editSaving, setEditSaving] = useState(false)
-  const [editError, setEditError] = useState('')
-  const [editSuccess, setEditSuccess] = useState('')
+  const [editErrorKey, setEditErrorKey] = useState<ActionFeedbackKey | null>(null)
+  const [editSuccessKey, setEditSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
   // Change Role modal fields (Feature 2)
   const [selectedNewRole, setSelectedNewRole] = useState<'admin' | 'department_manager' | 'employee' | 'citizen'>('employee')
   const [roleDepartmentId, setRoleDepartmentId] = useState('')
   const [roleConfirmed, setRoleConfirmed] = useState(false)
   const [roleSaving, setRoleSaving] = useState(false)
-  const [roleError, setRoleError] = useState('')
-  const [roleSuccess, setRoleSuccess] = useState('')
+  const [roleErrorKey, setRoleErrorKey] = useState<ActionFeedbackKey | null>(null)
+  const [roleSuccessKey, setRoleSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
   // Department assignment state (Feature 3)
   const [selectedDeptId, setSelectedDeptId] = useState('')
   const [deptSaving, setDeptSaving] = useState(false)
-  const [deptError, setDeptError] = useState('')
-  const [deptSuccess, setDeptSuccess] = useState('')
+  const [deptErrorKey, setDeptErrorKey] = useState<ActionFeedbackKey | null>(null)
+  const [deptSuccessKey, setDeptSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
   // Account activation/deactivation state (Feature 4)
   const [statusSaving, setStatusSaving] = useState(false)
-  const [statusError, setStatusError] = useState('')
-  const [statusSuccess, setStatusSuccess] = useState('')
+  const [statusErrorKey, setStatusErrorKey] = useState<ActionFeedbackKey | null>(null)
+  const [statusSuccessKey, setStatusSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
   // ── Data Loaders ───────────────────────────────────────────────────────────
 
@@ -967,13 +1357,20 @@ export default function UsersPermissions({
   useEffect(() => {
     if (modal.type === 'none') return
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !creatingUser && !editSaving && !roleSaving) {
+      if (
+        event.key === 'Escape' &&
+        !creatingUser &&
+        !editSaving &&
+        !roleSaving &&
+        !deptSaving &&
+        !statusSaving
+      ) {
         setModal({ type: 'none' })
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [modal.type, creatingUser, editSaving, roleSaving])
+  }, [modal.type, creatingUser, editSaving, roleSaving, deptSaving, statusSaving])
 
   // ── Derived Lookups & Filtering ────────────────────────────────────────────
 
@@ -1046,10 +1443,13 @@ export default function UsersPermissions({
   // ── Modal Openers ──────────────────────────────────────────────────────────
 
   function openAddModal() {
-    setCreateError('')
+    setBannerSuccessKey(null)
+    setCreateFieldErrors({})
+    setCreateGeneralError(null)
     setNewFullName('')
     setNewEmail('')
     setNewPassword('')
+    setShowNewPassword(false)
     setNewNationalId('')
     setNewRole('')
     setNewDepartmentId('')
@@ -1058,14 +1458,16 @@ export default function UsersPermissions({
 
   function openEditModal(target: ManagedUser) {
     setOpenMenu(null)
+    setBannerSuccessKey(null)
     setEditDisplayName(target.display_name || target.full_name || '')
-    setEditError('')
-    setEditSuccess('')
+    setEditErrorKey(null)
+    setEditSuccessKey(null)
     setModal({ type: 'edit', user: target })
   }
 
   function openRoleModal(target: ManagedUser) {
     setOpenMenu(null)
+    setBannerSuccessKey(null)
     const normalized = target.role.toLowerCase()
     const initialRole: 'admin' | 'department_manager' | 'employee' | 'citizen' =
       normalized === 'admin' ||
@@ -1077,23 +1479,25 @@ export default function UsersPermissions({
     setSelectedNewRole(initialRole)
     setRoleDepartmentId(target.department_id || '')
     setRoleConfirmed(false)
-    setRoleError('')
-    setRoleSuccess('')
+    setRoleErrorKey(null)
+    setRoleSuccessKey(null)
     setModal({ type: 'role', user: target })
   }
 
   function openDepartmentModal(target: ManagedUser) {
     setOpenMenu(null)
+    setBannerSuccessKey(null)
     setSelectedDeptId(target.department_id || '')
-    setDeptError('')
-    setDeptSuccess('')
+    setDeptErrorKey(null)
+    setDeptSuccessKey(null)
     setModal({ type: 'department', user: target })
   }
 
   function openStatusModal(target: ManagedUser) {
     setOpenMenu(null)
-    setStatusError('')
-    setStatusSuccess('')
+    setBannerSuccessKey(null)
+    setStatusErrorKey(null)
+    setStatusSuccessKey(null)
     setModal({ type: 'status', user: target })
   }
 
@@ -1130,32 +1534,91 @@ export default function UsersPermissions({
 
   // ── Submit Handlers ────────────────────────────────────────────────────────
 
+  function focusFirstInvalidCreateField(
+    errors: Partial<Record<CreateFieldName, CreateFieldErrorKey>>,
+  ) {
+    const refMap: Record<CreateFieldName, { current: HTMLElement | null }> = {
+      full_name: fullNameInputRef,
+      email: emailInputRef,
+      password: passwordInputRef,
+      national_id: nationalIdInputRef,
+      role: roleSelectRef,
+      department_id: departmentSelectRef,
+    }
+    for (const field of CREATE_FIELD_ORDER) {
+      if (errors[field] && refMap[field].current) {
+        refMap[field].current?.focus()
+        break
+      }
+    }
+  }
+
+  function updateCreateFieldValue(
+    field: CreateFieldName,
+    nextPartial: Partial<CreateFormValues>,
+  ) {
+    const currentValues: CreateFormValues = {
+      full_name: newFullName,
+      email: newEmail,
+      password: newPassword,
+      national_id: newNationalId,
+      role: newRole,
+      department_id: newDepartmentId,
+      ...nextPartial,
+    }
+
+    setCreateGeneralError(null)
+    setCreateFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      const revalidated = validateSingleCreateField(field, currentValues)
+      if (revalidated) {
+        next[field] = revalidated
+      } else {
+        delete next[field]
+      }
+      return next
+    })
+  }
+
   async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setCreateError('')
+    if (creatingUser) return
 
-    if (!newRole) return
-    if (newRole !== 'admin' && !newDepartmentId) {
-      setCreateError(
-        isAr ? 'يرجى اختيار القسم المختص لهذا الدور.' : 'Please select a department for this role.',
-      )
+    setCreateGeneralError(null)
+
+    const values: CreateFormValues = {
+      full_name: newFullName,
+      email: newEmail,
+      password: newPassword,
+      national_id: newNationalId,
+      role: newRole,
+      department_id: newDepartmentId,
+    }
+
+    const clientErrors = validateAllCreateFields(values)
+    if (Object.keys(clientErrors).length > 0) {
+      setCreateFieldErrors(clientErrors)
+      focusFirstInvalidCreateField(clientErrors)
       return
     }
 
+    setCreateFieldErrors({})
     setCreatingUser(true)
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
       const token = sessionData.session?.access_token
       if (sessionError || !token) {
-        throw new Error(t.sessionExpired)
+        setCreateGeneralError('sessionExpired')
+        return
       }
 
       const payload: Record<string, string> = {
         full_name: newFullName.trim(),
-        email: newEmail.trim(),
+        email: newEmail.trim().toLowerCase(),
         password: newPassword,
         role: newRole,
-        national_id: newNationalId.trim(),
+        national_id: toWesternDigits(newNationalId.trim()),
       }
       if (newRole !== 'admin') {
         payload.department_id = newDepartmentId
@@ -1176,16 +1639,15 @@ export default function UsersPermissions({
       })
 
       await loadUsers()
-      setBannerSuccess(t.createUserSuccess)
+      setBannerSuccessKey('createUserSuccess')
       setModal({ type: 'none' })
     } catch (err) {
-      setCreateError(
-        err instanceof Error
-          ? err.message
-          : isAr
-            ? 'تعذّر إنشاء المستخدم.'
-            : 'Unable to create the user.',
-      )
+      const mapped = mapCreateUserApiError(err)
+      setCreateFieldErrors(mapped.fieldErrors)
+      setCreateGeneralError(mapped.generalError)
+      if (Object.keys(mapped.fieldErrors).length > 0) {
+        focusFirstInvalidCreateField(mapped.fieldErrors)
+      }
     } finally {
       setCreatingUser(false)
     }
@@ -1193,38 +1655,40 @@ export default function UsersPermissions({
 
   async function handleSaveEditUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (modal.type !== 'edit') return
+    if (modal.type !== 'edit' || editSaving) return
 
-    setEditError('')
-    setEditSuccess('')
+    setEditErrorKey(null)
+    setEditSuccessKey(null)
 
     const target = modal.user
     const currentName = (target.display_name || target.full_name || '').trim()
     const trimmed = editDisplayName.trim()
 
     if (!trimmed) {
-      setEditError(t.nameValidationEmpty)
+      setEditErrorKey('nameValidationEmpty')
       return
     }
     if (trimmed.length < 2) {
-      setEditError(t.nameValidationShort)
+      setEditErrorKey('nameValidationShort')
       return
     }
     if (trimmed.length > 120) {
-      setEditError(t.nameValidationLong)
+      setEditErrorKey('nameValidationLong')
       return
     }
     if (trimmed === currentName) {
-      setEditError(t.nameUnchanged)
+      setEditErrorKey('nameUnchanged')
       return
     }
 
     setEditSaving(true)
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-      if (sessionError) throw new Error(sessionError.message)
       const token = sessionData.session?.access_token
-      if (!token) throw new Error(t.sessionExpired)
+      if (sessionError || !token) {
+        setEditErrorKey('sessionExpired')
+        return
+      }
 
       const result = await adminApiClient<{ user: ManagedUser }>(
         `/v1/auth/users/${target.id}`,
@@ -1240,32 +1704,33 @@ export default function UsersPermissions({
         onCurrentUserProfileUpdate?.({ display_name: trimmed })
       }
       setModal({ type: 'edit', user: { ...target, ...result.user } })
-      setEditSuccess(t.editSuccess)
-      setBannerSuccess(t.editSuccess)
+      setEditSuccessKey('editSuccess')
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t.editRejectedError
-      setEditError(msg || t.editRejectedError)
+      setEditErrorKey(mapActionApiError(err, 'editGenericError'))
     } finally {
       setEditSaving(false)
     }
   }
 
   async function handleSaveDepartment(target: ManagedUser) {
-    setDeptError('')
-    setDeptSuccess('')
+    if (deptSaving) return
+    setDeptErrorKey(null)
+    setDeptSuccessKey(null)
 
     const nextDeptId = selectedDeptId || null
     if (nextDeptId === (target.department_id || null)) {
-      setDeptError(isAr ? 'لم يتم تغيير القسم.' : 'Department is unchanged.')
+      setDeptErrorKey('deptUnchanged')
       return
     }
 
     setDeptSaving(true)
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-      if (sessionError) throw new Error(sessionError.message)
       const token = sessionData.session?.access_token
-      if (!token) throw new Error(t.sessionExpired)
+      if (sessionError || !token) {
+        setDeptErrorKey('sessionExpired')
+        return
+      }
 
       const result = await adminApiClient<{ user: ManagedUser }>(
         `/v1/auth/users/${target.id}`,
@@ -1278,27 +1743,28 @@ export default function UsersPermissions({
 
       await loadUsers()
       setModal({ type: 'department', user: { ...target, ...result.user } })
-      const successMsg = isAr ? 'تم تحديث القسم بنجاح.' : 'Department updated successfully.'
-      setDeptSuccess(successMsg)
-      setBannerSuccess(successMsg)
+      setDeptSuccessKey('deptUpdateSuccess')
     } catch (err) {
-      setDeptError(err instanceof Error ? err.message : 'Failed to update department.')
+      setDeptErrorKey(mapActionApiError(err, 'deptUpdateError'))
     } finally {
       setDeptSaving(false)
     }
   }
 
   async function handleToggleStatus(target: ManagedUser) {
-    setStatusError('')
-    setStatusSuccess('')
+    if (statusSaving) return
+    setStatusErrorKey(null)
+    setStatusSuccessKey(null)
 
     const nextIsActive = target.is_active === false
     setStatusSaving(true)
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-      if (sessionError) throw new Error(sessionError.message)
       const token = sessionData.session?.access_token
-      if (!token) throw new Error(t.sessionExpired)
+      if (sessionError || !token) {
+        setStatusErrorKey('sessionExpired')
+        return
+      }
 
       const result = await adminApiClient<{ user: ManagedUser }>(
         `/v1/auth/users/${target.id}`,
@@ -1311,48 +1777,35 @@ export default function UsersPermissions({
 
       await loadUsers()
       setModal({ type: 'status', user: { ...target, ...result.user } })
-      const successMsg = nextIsActive
-        ? isAr
-          ? 'تم تفعيل الحساب بنجاح.'
-          : 'Account activated successfully.'
-        : isAr
-          ? 'تم إيقاف الحساب بنجاح.'
-          : 'Account deactivated successfully.'
-      setStatusSuccess(successMsg)
-      setBannerSuccess(successMsg)
+      setStatusSuccessKey(nextIsActive ? 'statusActivateSuccess' : 'statusDeactivateSuccess')
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Failed to update account status.')
+      setStatusErrorKey(mapActionApiError(err, 'statusUpdateError'))
     } finally {
       setStatusSaving(false)
     }
   }
 
   async function handleChangeRole(target: ManagedUser) {
-    if (!roleConfirmed) return
+    if (!roleConfirmed || roleSaving) return
     if (target.id === user.id) {
-      setRoleError(
-        isAr ? 'لا يمكنك تغيير دور حسابك الحالي.' : 'You cannot change your own account role.',
-      )
+      setRoleErrorKey('rolePromoteError')
       return
     }
     if (selectedNewRole === 'department_manager' && !roleDepartmentId) {
-      setRoleError(
-        isAr
-          ? 'يجب اختيار قسم صالح لتعيين دور مدير القسم.'
-          : 'A valid department is required for the Department Manager role.',
-      )
+      setRoleErrorKey('roleMissingDeptBlock')
       return
     }
 
-    setRoleError('')
-    setRoleSuccess('')
+    setRoleErrorKey(null)
+    setRoleSuccessKey(null)
     setRoleSaving(true)
 
     try {
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
       const token = sessionData.session?.access_token
       if (sessionError || !token) {
-        throw new Error(t.sessionExpired)
+        setRoleErrorKey('sessionExpired')
+        return
       }
 
       const payload: { role: string; department_id?: string | null } = {
@@ -1392,19 +1845,9 @@ export default function UsersPermissions({
       })
       setRoleDepartmentId(result.user.department_id || '')
       setRoleConfirmed(false)
-      const successMsg = isAr
-        ? 'تم تحديث دور المستخدم بنجاح.'
-        : 'User role updated successfully.'
-      setRoleSuccess(successMsg)
-      setBannerSuccess(successMsg)
+      setRoleSuccessKey('rolePromoteSuccess')
     } catch (err) {
-      setRoleError(
-        err instanceof Error
-          ? err.message
-          : isAr
-            ? 'تعذّر تحديث الدور.'
-            : 'Unable to update user role.',
-      )
+      setRoleErrorKey(mapActionApiError(err, 'rolePromoteError'))
     } finally {
       setRoleSaving(false)
     }
@@ -1438,14 +1881,14 @@ export default function UsersPermissions({
       </div>
 
       {/* Transient Success Banner */}
-      {bannerSuccess && (
+      {bannerSuccessKey && (
         <div className="up-success-banner" role="status">
           <CheckCircle2 size={18} aria-hidden="true" />
-          <span>{bannerSuccess}</span>
+          <span>{t[bannerSuccessKey]}</span>
           <button
             type="button"
             className="up-banner-close"
-            onClick={() => setBannerSuccess('')}
+            onClick={() => setBannerSuccessKey(null)}
             aria-label={t.close}
           >
             <X size={15} />
@@ -1455,21 +1898,33 @@ export default function UsersPermissions({
 
       {/* KPI Summary Cards */}
       <div className="users-summary-grid up-summary-4col">
-        <article className="users-summary-card">
-          <span>{t.totalUsers}</span>
-          <strong>{kpiStats.total.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
+        <article className="users-summary-card cg-kpi-card cg-kpi-card--navy">
+          <div className="cg-kpi-top">
+            <span className="cg-kpi-label">{t.totalUsers}</span>
+            <span className="cg-kpi-icon" aria-hidden="true"><UsersRound size={17} /></span>
+          </div>
+          <strong className="cg-kpi-value">{kpiStats.total.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
         </article>
-        <article className="users-summary-card">
-          <span>{t.adminAccounts}</span>
-          <strong>{kpiStats.admins.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
+        <article className="users-summary-card cg-kpi-card cg-kpi-card--gold">
+          <div className="cg-kpi-top">
+            <span className="cg-kpi-label">{t.adminAccounts}</span>
+            <span className="cg-kpi-icon" aria-hidden="true"><ShieldCheck size={17} /></span>
+          </div>
+          <strong className="cg-kpi-value">{kpiStats.admins.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
         </article>
-        <article className="users-summary-card">
-          <span>{t.departmentStaff}</span>
-          <strong>{kpiStats.staff.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
+        <article className="users-summary-card cg-kpi-card cg-kpi-card--teal">
+          <div className="cg-kpi-top">
+            <span className="cg-kpi-label">{t.departmentStaff}</span>
+            <span className="cg-kpi-icon" aria-hidden="true"><Building2 size={17} /></span>
+          </div>
+          <strong className="cg-kpi-value">{kpiStats.staff.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
         </article>
-        <article className="users-summary-card">
-          <span>{t.citizenAccounts}</span>
-          <strong>{kpiStats.citizens.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
+        <article className="users-summary-card cg-kpi-card cg-kpi-card--emerald">
+          <div className="cg-kpi-top">
+            <span className="cg-kpi-label">{t.citizenAccounts}</span>
+            <span className="cg-kpi-icon" aria-hidden="true"><UserRound size={17} /></span>
+          </div>
+          <strong className="cg-kpi-value">{kpiStats.citizens.toLocaleString(isAr ? 'ar-EG' : 'en-US')}</strong>
         </article>
       </div>
 
@@ -1602,8 +2057,18 @@ export default function UsersPermissions({
                         </div>
                       </td>
 
-                      <td dir="ltr" className="up-email-cell">
-                        {managedUser.email || <span className="up-muted">—</span>}
+                      <td className="up-email-cell">
+
+                        {managedUser.email ? (
+
+                          <span dir="ltr">{managedUser.email}</span>
+
+                        ) : (
+
+                          <span className="up-muted">—</span>
+
+                        )}
+
                       </td>
 
                       <td>
@@ -1671,11 +2136,6 @@ export default function UsersPermissions({
             )}
           </div>
         )}
-
-        <p className="users-permissions-note">
-          <Info size={15} aria-hidden="true" />
-          <span>{t.securityFooterNote}</span>
-        </p>
       </div>
 
       {/* Fixed Row Actions Dropdown (avoids table horizontal-scroll clipping) */}
@@ -1761,87 +2221,207 @@ export default function UsersPermissions({
               </button>
             </div>
 
-            <form className="add-user-form" onSubmit={handleCreateUser}>
-              <label htmlFor="up-add-full-name">{t.addFullName}</label>
-              <input
-                id="up-add-full-name"
-                type="text"
-                autoComplete="name"
-                minLength={2}
-                maxLength={120}
-                required
-                value={newFullName}
-                onChange={(e) => setNewFullName(e.target.value)}
-                placeholder={t.addFullNamePlaceholder}
-              />
+            <form className="add-user-form" onSubmit={handleCreateUser} noValidate>
+              <div className="up-form-field">
+                <label htmlFor="up-add-full-name">{t.addFullName}</label>
+                <input
+                  ref={fullNameInputRef}
+                  id="up-add-full-name"
+                  type="text"
+                  autoComplete="name"
+                  className={createFieldErrors.full_name ? 'up-input-invalid' : undefined}
+                  aria-invalid={Boolean(createFieldErrors.full_name)}
+                  aria-describedby={createFieldErrors.full_name ? 'up-add-full-name-error' : undefined}
+                  value={newFullName}
+                  onChange={(e) => {
+                    const nextVal = e.target.value
+                    setNewFullName(nextVal)
+                    updateCreateFieldValue('full_name', { full_name: nextVal })
+                  }}
+                  placeholder={t.addFullNamePlaceholder}
+                />
+                {createFieldErrors.full_name && (
+                  <p id="up-add-full-name-error" className="up-field-error" role="alert">
+                    {t[createFieldErrors.full_name]}
+                  </p>
+                )}
+              </div>
 
-              <label htmlFor="up-add-email">{t.addEmail}</label>
-              <input
-                id="up-add-email"
-                type="email"
-                autoComplete="email"
-                maxLength={254}
-                required
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="name@example.com"
-                dir="ltr"
-              />
+              <div className="up-form-field">
+                <label htmlFor="up-add-email">{t.addEmail}</label>
+                <input
+                  ref={emailInputRef}
+                  id="up-add-email"
+                  type="email"
+                  autoComplete="email"
+                  className={createFieldErrors.email ? 'up-input-invalid' : undefined}
+                  aria-invalid={Boolean(createFieldErrors.email)}
+                  aria-describedby={createFieldErrors.email ? 'up-add-email-error' : undefined}
+                  value={newEmail}
+                  onChange={(e) => {
+                    const nextVal = e.target.value
+                    setNewEmail(nextVal)
+                    updateCreateFieldValue('email', { email: nextVal })
+                  }}
+                  placeholder="name@example.com"
+                  dir="ltr"
+                />
+                {createFieldErrors.email && (
+                  <p id="up-add-email-error" className="up-field-error" role="alert">
+                    {t[createFieldErrors.email]}
+                  </p>
+                )}
+              </div>
 
-              <label htmlFor="up-add-password">{t.addPassword}</label>
-              <input
-                id="up-add-password"
-                type="password"
-                autoComplete="new-password"
-                minLength={10}
-                maxLength={128}
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder={t.addPasswordPlaceholder}
-                dir="ltr"
-              />
+              <div className="up-form-field">
+                <label htmlFor="up-add-password">{t.addPassword}</label>
+                <div
+                  className={`up-password-input-wrap${
+                    createFieldErrors.password ? ' up-input-invalid' : ''
+                  }`}
+                >
+                  <input
+                    ref={passwordInputRef}
+                    id="up-add-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(createFieldErrors.password)}
+                    aria-describedby={
+                      createFieldErrors.password
+                        ? 'up-add-password-rules up-add-password-error'
+                        : 'up-add-password-rules'
+                    }
+                    value={newPassword}
+                    onChange={(e) => {
+                      const nextVal = e.target.value
+                      setNewPassword(nextVal)
+                      updateCreateFieldValue('password', { password: nextVal })
+                    }}
+                    placeholder={t.addPasswordPlaceholder}
+                    dir="ltr"
+                  />
+                  <button
+                    type="button"
+                    className="up-password-toggle"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? t.hidePassword : t.showPassword}
+                    aria-pressed={showNewPassword}
+                    title={showNewPassword ? t.hidePassword : t.showPassword}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff size={17} aria-hidden="true" />
+                    ) : (
+                      <Eye size={17} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                {(() => {
+                  const checks = getPasswordRuleChecks(newPassword)
+                  const rules = [
+                    { id: 'len', met: checks.length, label: t.pwRuleLength },
+                    { id: 'upper', met: checks.uppercase, label: t.pwRuleUpper },
+                    { id: 'lower', met: checks.lowercase, label: t.pwRuleLower },
+                    { id: 'special', met: checks.special, label: t.pwRuleSpecial },
+                  ]
+                  return (
+                    <ul id="up-add-password-rules" className="up-password-checklist">
+                      {rules.map((rule) => (
+                        <li
+                          key={rule.id}
+                          className={`up-password-rule${rule.met ? ' is-met' : ''}`}
+                        >
+                          {rule.met ? (
+                            <Check size={13} aria-hidden="true" />
+                          ) : (
+                            <Circle size={12} aria-hidden="true" />
+                          )}
+                          <span>{rule.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                })()}
+                {createFieldErrors.password && (
+                  <p id="up-add-password-error" className="up-field-error" role="alert">
+                    {t[createFieldErrors.password]}
+                  </p>
+                )}
+              </div>
 
-              <label htmlFor="up-add-national-id">{t.addNationalId}</label>
-              <input
-                id="up-add-national-id"
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                minLength={14}
-                maxLength={14}
-                pattern="[0-9\u0660-\u0669\u06F0-\u06F9]{14}"
-                required
-                value={newNationalId}
-                onChange={(e) => setNewNationalId(e.target.value)}
-                placeholder={t.addNationalIdPlaceholder}
-                dir="ltr"
-              />
-
-              <label htmlFor="up-add-role">{t.addRole}</label>
-              <select
-                id="up-add-role"
-                value={newRole}
-                onChange={(e) => {
-                  const nextRole = e.target.value as
-                    | ''
-                    | 'admin'
-                    | 'department_manager'
-                    | 'employee'
-                  setNewRole(nextRole)
-                  if (nextRole === 'admin') {
-                    setNewDepartmentId('')
+              <div className="up-form-field">
+                <label htmlFor="up-add-national-id">{t.addNationalId}</label>
+                <input
+                  ref={nationalIdInputRef}
+                  id="up-add-national-id"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={14}
+                  autoComplete="off"
+                  className={createFieldErrors.national_id ? 'up-input-invalid' : undefined}
+                  aria-invalid={Boolean(createFieldErrors.national_id)}
+                  aria-describedby={
+                    createFieldErrors.national_id ? 'up-add-national-id-error' : undefined
                   }
-                }}
-                required
-              >
-                <option value="" disabled>
-                  {t.addRolePrompt}
-                </option>
-                <option value="admin">{t.roleAdmin}</option>
-                <option value="department_manager">{t.roleDepartmentManager}</option>
-                <option value="employee">{t.roleEmployee}</option>
-              </select>
+                  value={newNationalId}
+                  onChange={(e) => {
+                    const nextVal = toWesternDigits(e.target.value).replace(/[^0-9]/g, '').slice(0, 14)
+                    setNewNationalId(nextVal)
+                    updateCreateFieldValue('national_id', { national_id: nextVal })
+                  }}
+                  placeholder={t.addNationalIdPlaceholder}
+                  dir="ltr"
+                />
+                {createFieldErrors.national_id && (
+                  <p id="up-add-national-id-error" className="up-field-error" role="alert">
+                    {t[createFieldErrors.national_id]}
+                  </p>
+                )}
+              </div>
+
+              <div className="up-form-field">
+                <label htmlFor="up-add-role">{t.addRole}</label>
+                <select
+                  ref={roleSelectRef}
+                  id="up-add-role"
+                  className={createFieldErrors.role ? 'up-input-invalid' : undefined}
+                  aria-invalid={Boolean(createFieldErrors.role)}
+                  aria-describedby={createFieldErrors.role ? 'up-add-role-error' : undefined}
+                  value={newRole}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as
+                      | ''
+                      | 'admin'
+                      | 'department_manager'
+                      | 'employee'
+                    setNewRole(nextRole)
+                    if (nextRole === 'admin') {
+                      setNewDepartmentId('')
+                      setCreateFieldErrors((prev) => {
+                        if (!prev.department_id) return prev
+                        const next = { ...prev }
+                        delete next.department_id
+                        return next
+                      })
+                    }
+                    updateCreateFieldValue('role', {
+                      role: nextRole,
+                      department_id: nextRole === 'admin' ? '' : newDepartmentId,
+                    })
+                  }}
+                >
+                  <option value="" disabled>
+                    {t.addRolePrompt}
+                  </option>
+                  <option value="admin">{t.roleAdmin}</option>
+                  <option value="department_manager">{t.roleDepartmentManager}</option>
+                  <option value="employee">{t.roleEmployee}</option>
+                </select>
+                {createFieldErrors.role && (
+                  <p id="up-add-role-error" className="up-field-error" role="alert">
+                    {t[createFieldErrors.role]}
+                  </p>
+                )}
+              </div>
 
               {newRole === 'admin' && (
                 <div className="up-callout up-callout-info">
@@ -1851,14 +2431,23 @@ export default function UsersPermissions({
               )}
 
               {(newRole === 'department_manager' || newRole === 'employee') && (
-                <>
+                <div className="up-form-field">
                   <label htmlFor="up-add-dept">{t.addDepartment}</label>
                   <select
+                    ref={departmentSelectRef}
                     id="up-add-dept"
+                    className={createFieldErrors.department_id ? 'up-input-invalid' : undefined}
+                    aria-invalid={Boolean(createFieldErrors.department_id)}
+                    aria-describedby={
+                      createFieldErrors.department_id ? 'up-add-dept-error' : undefined
+                    }
                     value={newDepartmentId}
-                    onChange={(e) => setNewDepartmentId(e.target.value)}
+                    onChange={(e) => {
+                      const nextDept = e.target.value
+                      setNewDepartmentId(nextDept)
+                      updateCreateFieldValue('department_id', { department_id: nextDept })
+                    }}
                     disabled={departmentsLoading || departments.length === 0}
-                    required
                   >
                     <option value="" disabled>
                       {departmentsLoading ? t.addDepartmentLoading : t.addDepartmentPrompt}
@@ -1869,12 +2458,17 @@ export default function UsersPermissions({
                       </option>
                     ))}
                   </select>
-                </>
+                  {createFieldErrors.department_id && (
+                    <p id="up-add-dept-error" className="up-field-error" role="alert">
+                      {t[createFieldErrors.department_id]}
+                    </p>
+                  )}
+                </div>
               )}
 
-              {createError && (
+              {createGeneralError && (
                 <div className="add-user-error" role="alert">
-                  {createError}
+                  {t[createGeneralError]}
                 </div>
               )}
 
@@ -1928,28 +2522,20 @@ export default function UsersPermissions({
               </button>
             </div>
 
-            {modal.user.id !== user.id && (
-              <div className="up-callout up-callout-warning">
-                <AlertCircle size={16} aria-hidden="true" />
-                <span>{t.editOtherUserRlsNotice}</span>
-              </div>
-            )}
-
-            <form className="add-user-form" onSubmit={handleSaveEditUser}>
+            <form className="add-user-form" onSubmit={handleSaveEditUser} noValidate>
               <label htmlFor="up-edit-display-name">{t.displayNameLabel}</label>
               <input
                 id="up-edit-display-name"
                 type="text"
+                className={editErrorKey ? 'up-input-invalid' : undefined}
+                aria-invalid={Boolean(editErrorKey)}
                 value={editDisplayName}
                 onChange={(e) => {
                   setEditDisplayName(e.target.value)
-                  setEditError('')
-                  setEditSuccess('')
+                  setEditErrorKey(null)
+                  setEditSuccessKey(null)
                 }}
                 placeholder={t.displayNamePlaceholder}
-                minLength={2}
-                maxLength={120}
-                required
               />
 
               <div className="up-readonly-card">
@@ -1990,16 +2576,16 @@ export default function UsersPermissions({
                 </dl>
               </div>
 
-              {editError && (
+              {editErrorKey && (
                 <div className="add-user-error" role="alert">
-                  {editError}
+                  {t[editErrorKey]}
                 </div>
               )}
 
-              {editSuccess && (
+              {editSuccessKey && (
                 <div className="up-callout up-callout-success" role="status">
                   <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>{editSuccess}</span>
+                  <span>{t[editSuccessKey]}</span>
                 </div>
               )}
 
@@ -2118,8 +2704,8 @@ export default function UsersPermissions({
                               | 'citizen'
                             setSelectedNewRole(nextRole)
                             setRoleConfirmed(false)
-                            setRoleError('')
-                            setRoleSuccess('')
+                            setRoleErrorKey(null)
+                            setRoleSuccessKey(null)
                           }}
                           disabled={roleSaving}
                         >
@@ -2141,7 +2727,7 @@ export default function UsersPermissions({
                             value={roleDepartmentId}
                             onChange={(e) => {
                               setRoleDepartmentId(e.target.value)
-                              setRoleError('')
+                              setRoleErrorKey(null)
                             }}
                             disabled={roleSaving || departmentsLoading}
                           >
@@ -2193,16 +2779,16 @@ export default function UsersPermissions({
                     </>
                   )}
 
-                  {roleError && (
+                  {roleErrorKey && (
                     <div className="add-user-error" role="alert">
-                      {roleError}
+                      {t[roleErrorKey]}
                     </div>
                   )}
 
-                  {roleSuccess && (
+                  {roleSuccessKey && (
                     <div className="up-callout up-callout-success" role="status">
                       <CheckCircle2 size={16} aria-hidden="true" />
-                      <span>{roleSuccess}</span>
+                      <span>{t[roleSuccessKey]}</span>
                     </div>
                   )}
 
@@ -2317,16 +2903,16 @@ export default function UsersPermissions({
                       )}
                     </div>
 
-                    {deptError && (
+                    {deptErrorKey && (
                       <div className="add-user-error" role="alert">
-                        {deptError}
+                        {t[deptErrorKey]}
                       </div>
                     )}
 
-                    {deptSuccess && (
+                    {deptSuccessKey && (
                       <div className="up-callout up-callout-success" role="status">
                         <CheckCircle2 size={16} aria-hidden="true" />
-                        <span>{deptSuccess}</span>
+                        <span>{t[deptSuccessKey]}</span>
                       </div>
                     )}
 
@@ -2446,16 +3032,16 @@ export default function UsersPermissions({
                 </div>
               )}
 
-              {statusError && (
+              {statusErrorKey && (
                 <div className="add-user-error" role="alert">
-                  {statusError}
+                  {t[statusErrorKey]}
                 </div>
               )}
 
-              {statusSuccess && (
+              {statusSuccessKey && (
                 <div className="up-callout up-callout-success" role="status">
                   <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>{statusSuccess}</span>
+                  <span>{t[statusSuccessKey]}</span>
                 </div>
               )}
 

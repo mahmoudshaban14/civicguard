@@ -245,7 +245,10 @@ const copy = {
     cancelBtn: 'Cancel Order',
     cancelReasonRequired: 'Cancellation reason must be at least 3 characters.',
     submitting: 'Submitting...',
-    liveCountLabel: 'Live from API',
+    totalKpiDesc: 'All registered work orders',
+    inProgressKpiDesc: 'Orders currently being executed',
+    pendingKpiDesc: 'Orders awaiting verification',
+    completedKpiDesc: 'Successfully completed orders',
   },
   ar: {
     title: 'أوامر العمل',
@@ -348,7 +351,10 @@ const copy = {
     cancelBtn: 'إلغاء الأمر',
     cancelReasonRequired: 'يجب أن يكون سبب الإلغاء 3 أحرف على الأقل.',
     submitting: 'جاري التنفيذ...',
-    liveCountLabel: 'مباشر من الخادم',
+    totalKpiDesc: 'جميع أوامر العمل المسجلة',
+    inProgressKpiDesc: 'الأوامر الجاري تنفيذها حاليًا',
+    pendingKpiDesc: 'أوامر تنتظر المراجعة',
+    completedKpiDesc: 'أوامر تم إنجازها بنجاح',
   },
 }
 
@@ -901,6 +907,9 @@ export default function WorkOrders({
       {/* Page Header */}
       <header className="wo-page-header">
         <div className="wo-page-heading-copy">
+          <span className="cg-module-eyebrow">
+            {isArabic ? 'إدارة التكليفات الميدانية' : 'Field Dispatch & Execution'}
+          </span>
           <div className="wo-title-wrapper">
             <ClipboardList className="wo-header-icon" size={26} aria-hidden="true" />
             <h1>{t.title}</h1>
@@ -964,79 +973,71 @@ export default function WorkOrders({
       )}
 
       {/* KPI Cards */}
-      <section className="wo-kpis-grid" aria-label={t.title}>
-        <article className="wo-kpi-card">
-          <div className="wo-kpi-card-header">
-            <span>{t.total}</span>
-            <span className="wo-kpi-icon-pill wo-icon-blue">
-              <ClipboardList size={18} aria-hidden="true" />
+      <section className="wo-kpis-grid cg-kpi-grid" aria-label={t.title}>
+        <article className="wo-kpi-card cg-kpi-card">
+          <div className="wo-kpi-card-header cg-kpi-top">
+            <span className="cg-kpi-label">{t.total}</span>
+            <span className="wo-kpi-icon-pill cg-kpi-icon wo-icon-blue" aria-hidden="true">
+              <ClipboardList size={17} />
             </span>
           </div>
-          <div className="wo-kpi-number-wrap">
-            {ordersLoaded ? (
-              <strong className="wo-kpi-value">{orders.length}</strong>
-            ) : (
-              <span className="wo-kpi-placeholder">—</span>
-            )}
-          </div>
-          <small className="wo-kpi-subtext">{t.liveCountLabel}</small>
+          {ordersLoaded ? (
+            <strong className="wo-kpi-value cg-kpi-value">{orders.length.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US')}</strong>
+          ) : (
+            <strong className="wo-kpi-value cg-kpi-value">?</strong>
+          )}
+          <span className="wo-kpi-subtext cg-kpi-meta">{t.totalKpiDesc}</span>
         </article>
 
-        <article className="wo-kpi-card">
-          <div className="wo-kpi-card-header">
-            <span>{t.inProgress}</span>
-            <span className="wo-kpi-icon-pill wo-icon-amber">
-              <Wrench size={18} aria-hidden="true" />
+        <article className="wo-kpi-card cg-kpi-card">
+          <div className="wo-kpi-card-header cg-kpi-top">
+            <span className="cg-kpi-label">{t.inProgress}</span>
+            <span className="wo-kpi-icon-pill cg-kpi-icon wo-icon-amber" aria-hidden="true">
+              <Wrench size={17} />
             </span>
           </div>
-          <div className="wo-kpi-number-wrap">
-            {ordersLoaded ? (
-              <strong className="wo-kpi-value">
-                {orders.filter((o) => o.status === 'in_progress').length}
-              </strong>
-            ) : (
-              <span className="wo-kpi-placeholder">—</span>
-            )}
-          </div>
-          <small className="wo-kpi-subtext">{t.liveCountLabel}</small>
+          {ordersLoaded ? (
+            <strong className="wo-kpi-value cg-kpi-value">
+              {orders.filter((o) => o.status === 'in_progress').length.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US')}
+            </strong>
+          ) : (
+            <strong className="wo-kpi-value cg-kpi-value">?</strong>
+          )}
+          <span className="wo-kpi-subtext cg-kpi-meta">{t.inProgressKpiDesc}</span>
         </article>
 
-        <article className="wo-kpi-card">
-          <div className="wo-kpi-card-header">
-            <span>{t.pendingVerification}</span>
-            <span className="wo-kpi-icon-pill wo-icon-violet">
-              <ShieldCheck size={18} aria-hidden="true" />
+        <article className="wo-kpi-card cg-kpi-card">
+          <div className="wo-kpi-card-header cg-kpi-top">
+            <span className="cg-kpi-label">{t.pendingVerification}</span>
+            <span className="wo-kpi-icon-pill cg-kpi-icon wo-icon-violet" aria-hidden="true">
+              <ShieldCheck size={17} />
             </span>
           </div>
-          <div className="wo-kpi-number-wrap">
-            {ordersLoaded ? (
-              <strong className="wo-kpi-value">
-                {orders.filter((o) => o.status === 'pending_verification').length}
-              </strong>
-            ) : (
-              <span className="wo-kpi-placeholder">—</span>
-            )}
-          </div>
-          <small className="wo-kpi-subtext">{t.liveCountLabel}</small>
+          {ordersLoaded ? (
+            <strong className="wo-kpi-value cg-kpi-value">
+              {orders.filter((o) => o.status === 'pending_verification').length.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US')}
+            </strong>
+          ) : (
+            <strong className="wo-kpi-value cg-kpi-value">?</strong>
+          )}
+          <span className="wo-kpi-subtext cg-kpi-meta">{t.pendingKpiDesc}</span>
         </article>
 
-        <article className="wo-kpi-card">
-          <div className="wo-kpi-card-header">
-            <span>{t.completed}</span>
-            <span className="wo-kpi-icon-pill wo-icon-green">
-              <CheckCircle2 size={18} aria-hidden="true" />
+        <article className="wo-kpi-card cg-kpi-card">
+          <div className="wo-kpi-card-header cg-kpi-top">
+            <span className="cg-kpi-label">{t.completed}</span>
+            <span className="wo-kpi-icon-pill cg-kpi-icon wo-icon-green" aria-hidden="true">
+              <CheckCircle2 size={17} />
             </span>
           </div>
-          <div className="wo-kpi-number-wrap">
-            {ordersLoaded ? (
-              <strong className="wo-kpi-value">
-                {orders.filter((o) => o.status === 'completed').length}
-              </strong>
-            ) : (
-              <span className="wo-kpi-placeholder">—</span>
-            )}
-          </div>
-          <small className="wo-kpi-subtext">{t.liveCountLabel}</small>
+          {ordersLoaded ? (
+            <strong className="wo-kpi-value cg-kpi-value">
+              {orders.filter((o) => o.status === 'completed').length.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US')}
+            </strong>
+          ) : (
+            <strong className="wo-kpi-value cg-kpi-value">?</strong>
+          )}
+          <span className="wo-kpi-subtext cg-kpi-meta">{t.completedKpiDesc}</span>
         </article>
       </section>
 

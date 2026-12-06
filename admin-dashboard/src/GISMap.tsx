@@ -9,6 +9,18 @@ import {
   TileLayer,
   useMap,
 } from 'react-leaflet'
+import {
+  AlertTriangle,
+  ChevronDown,
+  Clock3,
+  FileText,
+  List,
+  Map as MapIcon,
+  MapPinned,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { adminApiClient } from './lib/api'
 import DuplicatesPanel from './DuplicatesPanel'
@@ -180,8 +192,10 @@ function FilterDropdown({
     }
   }, [open])
 
+  const isFiltered = value !== 'all'
+
   return (
-    <div className="gis-filter">
+    <div className={`gis-filter${isFiltered ? ' is-active' : ''}`}>
       <span className="gis-filter-label">{label}</span>
       <div className="gis-filter-control" ref={dropdownRef}>
         <button
@@ -196,7 +210,9 @@ function FilterDropdown({
           <span className="gis-filter-value">
             {selectedOption?.label ?? value}
           </span>
-          <span className="gis-filter-chevron" aria-hidden="true">{'\u25BE'}</span>
+          <span className="gis-filter-chevron" aria-hidden="true">
+            <ChevronDown size={15} />
+          </span>
         </button>
 
         {open && !disabled && (
@@ -786,7 +802,122 @@ function GISMap({ language }: { language: Language }) {
       a.localeCompare(b),
     )
   }
-  function canonicalizeCategory(value: string | null | undefined): string | null {
+
+/* Dedicated translations for GIS filter dropdowns only. */
+
+function translateCategoryFilterLabel(category: string, language: Language): string {
+  if (language !== 'ar') return translateCategory(category, language);
+
+  const normalized = category.trim().toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  const translations: Record<string, string> = {
+    roads: 'الطرق',
+    road: 'الطرق',
+    potholes: 'الحفر',
+    pothole: 'الحفر',
+    'road damage': 'تلف الطرق',
+    'road maintenance': 'صيانة الطرق',
+    'pothole / road damage': 'حفر وتلف الطرق',
+    lighting: 'الإنارة',
+    'street lighting': 'إنارة الشوارع',
+    streetlight: 'أعمدة إنارة الشوارع',
+    streetlights: 'أعمدة إنارة الشوارع',
+    'broken streetlight': 'إنارة معطلة',
+    garbage: 'القمامة',
+    waste: 'المخلفات',
+    trash: 'القمامة',
+    cleanliness: 'النظافة',
+    sanitation: 'الصرف الصحي',
+    sewage: 'الصرف الصحي',
+    water: 'المياه',
+    'water leak': 'تسرب مياه',
+    electricity: 'الكهرباء',
+    traffic: 'المرور',
+    parking: 'مواقف السيارات',
+    'illegal parking': 'انتظار مخالف',
+    obstruction: 'إعاقة الطريق',
+    sidewalk: 'الأرصفة',
+    sidewalks: 'الأرصفة',
+    'public safety': 'السلامة العامة',
+    safety: 'السلامة العامة',
+    buildings: 'المباني',
+    building: 'المباني',
+    trees: 'الأشجار',
+    tree: 'الأشجار',
+    'fallen tree': 'شجرة ساقطة',
+    encroachment: 'إشغالات الطريق',
+    'illegal encroachment': 'إشغالات مخالفة',
+    noise: 'الضوضاء',
+    animals: 'الحيوانات',
+    parks: 'الحدائق',
+    'public spaces': 'الأماكن العامة',
+    other: 'أخرى',
+    uncategorized: 'غير مصنف',
+    unknown: 'غير معروف',
+    'construction debris': 'مخلفات بناء',
+    flooding: 'تجمعات مياه',
+    graffiti: 'كتابة على الجدران',
+    'open manhole': 'بالوعة مفتوحة',
+    'traffic sign': 'علامة مرورية',
+    'other / unrecognized civic issue': 'مشكلة مدنية أخرى / غير محددة',
+    'abandoned vehicle': 'مركبة تعطل حركة المرور',
+    'broken pavement': 'تلفيات في رصف الطريق',
+  };
+
+  if (translations[normalized]) {
+    return translations[normalized];
+  }
+
+  const fallbackTranslation = translateCategory(category.trim(), language);
+
+  return fallbackTranslation !== category.trim()
+    ? fallbackTranslation
+    : category.trim();
+}
+
+function translateDepartmentFilterLabel(department: string, language: Language): string {
+  if (language !== 'ar') return department;
+
+  // Reuse the existing GISMap translations first.
+  const existingTranslation = translateDepartment(department, language);
+  if (existingTranslation !== department) return existingTranslation;
+
+  const normalized = department.trim().toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  const translations: Record<string, string> = {
+    'electricity / public lighting': 'الكهرباء وإنارة الشوارع',
+    'municipal enforcement': 'الرقابة البلدية',
+    'parks / municipal services': 'الحدائق والخدمات البلدية',
+    'roads & infrastructure': 'الطرق والبنية التحتية',
+    'sanitation / utilities': 'الصرف الصحي والمرافق',
+    'traffic management': 'إدارة المرور',
+    'traffic/enforcement authority': 'جهة المرور وإنفاذ القوانين',
+    'waste management': 'إدارة المخلفات',
+    'water & utilities': 'المياه والمرافق',
+    'gas utilities': 'مرافق الغاز',
+    'emergency / public safety': 'الطوارئ والسلامة العامة',
+    'stormwater drainage': 'تصريف مياه الأمطار',
+    'building inspection': 'التفتيش على المباني',
+    'road maintenance department': 'صيانة الطرق',
+    'road maintenance': 'صيانة الطرق',
+    'waste management department': 'إدارة المخلفات',
+    'street lighting / electricity department': 'الكهرباء وإنارة الشوارع',
+    'traffic / enforcement authority': 'إنفاذ قوانين المرور',
+    'traffic enforcement': 'إنفاذ المرور',
+    'water & utilities department': 'المياه والمرافق',
+    'sanitation department': 'الصرف الصحي',
+    'traffic management department': 'إدارة المرور',
+    'manual routing': 'التوجيه اليدوي',
+  };
+
+  return translations[normalized] ?? department.trim();
+}
+
+function canonicalizeCategory(value: string | null | undefined): string | null {
     const category = value?.trim()
     if (!category) return 'Uncategorized'
 
@@ -836,6 +967,10 @@ function GISMap({ language }: { language: Language }) {
       'other / unrecognized civic issue': 'Other',
       'uncategorized': 'Uncategorized',
       'unknown': 'Uncategorized',
+      'public safety': 'Public Safety',
+      'safety': 'Public Safety',
+      'water & utilities': 'Water',
+      'water utilities': 'Water',
     }
 
     return aliases[key] ?? category
@@ -853,7 +988,6 @@ function GISMap({ language }: { language: Language }) {
     'Obstruction',
     'Sidewalks',
     'Public Safety',
-    'Safety',
     'Buildings',
     'Trees',
     'Encroachment',
@@ -866,7 +1000,6 @@ function GISMap({ language }: { language: Language }) {
     'Graffiti',
     'Open Manhole',
     'Traffic Sign',
-    'Other',
     'Uncategorized',
   ]
 
@@ -885,14 +1018,17 @@ function GISMap({ language }: { language: Language }) {
     'Building Inspection',
   ]
 
-  const categories = useMemo(
-    () =>
-      uniqueCaseInsensitive([
-        ...KNOWN_CATEGORIES,
-        ...reports.map((report) => canonicalizeCategory(report.category)),
-      ]),
-    [reports],
-  )
+  const categories = useMemo(() => {
+    const normalized = uniqueCaseInsensitive([
+      ...KNOWN_CATEGORIES,
+      ...reports.map((report) => canonicalizeCategory(report.category)),
+    ]).filter((category) => category !== 'Other')
+
+    return [
+      ...normalized.filter((category) => category !== 'Uncategorized'),
+      'Uncategorized',
+    ]
+  }, [reports])
 
   const departments = useMemo(
     () =>
@@ -1221,37 +1357,204 @@ const areasWithGovernorates = useMemo(() => {
     }
   }
 
+  const activeQueueCount = filteredReports.filter((report) =>
+    [
+      'submitted',
+      'ai_analyzed',
+      'assigned',
+      'under_review',
+      'in_progress',
+      'manual_review_required',
+    ].includes((report.status ?? '').toLowerCase()),
+  ).length
+
+  const priorityCount = filteredReports.filter((report) =>
+    ['critical', 'high'].includes((report.severity ?? '').toLowerCase()),
+  ).length
+
+  const mappedShare =
+    filteredReports.length > 0
+      ? Math.round((mappedReports.length / filteredReports.length) * 100)
+      : 0
+
+  const activeFilterCount = [
+    statusFilter,
+    categoryFilter,
+    severityFilter,
+    departmentFilter,
+    governorateFilter,
+    areaFilter,
+  ].filter((item) => item !== 'all').length
+
+  const resetAllFilters = () => {
+    setStatusFilter('all')
+    setCategoryFilter('all')
+    setSeverityFilter('all')
+    setDepartmentFilter('all')
+    setGovernorateFilter('all')
+    setAreaFilter('all')
+    setHasManualGovernorateSelection(false)
+  }
+
   return (
     <section className="gis-section">
-      <div className="gis-header">
-        <div>
-          
-          <h2>{t('gisMap')}</h2>
-          <p className="page-description">{t('mapDescription')}</p>
+      <section className="gis-hero">
+        <div className="gis-hero-scrim" aria-hidden="true" />
+        <div className="gis-hero-inner">
+          <div className="gis-hero-copy">
+            <span className="gis-hero-eyebrow">
+              {language === 'ar'
+                ? 'منصة الرصد الجغرافي الوطنية'
+                : 'National Spatial Operations'}
+            </span>
+            <h2>{t('gisMap')}</h2>
+            <p className="gis-hero-description">{t('mapDescription')}</p>
+          </div>
+          <div className="gis-hero-actions">
+            <button
+              className="gis-refresh"
+              type="button"
+              onClick={() => void loadReports()}
+              disabled={loading}
+            >
+              <RefreshCw
+                size={15}
+                className={loading ? 'gis-spin' : ''}
+                aria-hidden="true"
+              />
+              <span>{loading ? t('loading') : t('refreshReports')}</span>
+            </button>
+          </div>
         </div>
-        <button
-          className="gis-refresh"
-          type="button"
-          onClick={() => void loadReports()}
-          disabled={loading}
-        >
-          {loading ? t('loading') : t('refreshReports')}
-        </button>
+      </section>
+
+      <div className="gis-kpi-grid">
+        <article className="gis-kpi-card gis-kpi-card--navy">
+          <div className="gis-kpi-top">
+            <span className="gis-kpi-label">{t('matchingReports')}</span>
+            <span className="gis-kpi-icon" aria-hidden="true">
+              <FileText size={17} />
+            </span>
+          </div>
+          <strong className="gis-kpi-value">
+            {formatNumber(filteredReports.length, language)}
+          </strong>
+          <span className="gis-kpi-meta">
+            {language === 'ar'
+              ? `من إجمالي ${formatNumber(reports.length, language)} بلاغ`
+              : `Of ${formatNumber(reports.length, language)} loaded reports`}
+          </span>
+        </article>
+
+        <article className="gis-kpi-card gis-kpi-card--teal">
+          <div className="gis-kpi-top">
+            <span className="gis-kpi-label">{t('mappedReports')}</span>
+            <span className="gis-kpi-icon" aria-hidden="true">
+              <MapPinned size={17} />
+            </span>
+          </div>
+          <strong className="gis-kpi-value">
+            {formatNumber(mappedReports.length, language)}
+          </strong>
+          <span className="gis-kpi-meta">
+            {language === 'ar'
+              ? `${formatNumber(mappedShare, language)}٪ إحداثيات محددة`
+              : `${formatNumber(mappedShare, language)}% geo-located`}
+          </span>
+        </article>
+
+        <article className="gis-kpi-card gis-kpi-card--gold">
+          <div className="gis-kpi-top">
+            <span className="gis-kpi-label">
+              {language === 'ar' ? 'قيد المتابعة' : 'Active Queue'}
+            </span>
+            <span className="gis-kpi-icon" aria-hidden="true">
+              <Clock3 size={17} />
+            </span>
+          </div>
+          <strong className="gis-kpi-value">
+            {formatNumber(activeQueueCount, language)}
+          </strong>
+          <span className="gis-kpi-meta">
+            {language === 'ar'
+              ? 'بلاغات مفتوحة أو قيد المعالجة'
+              : 'Open & in-progress cases'}
+          </span>
+        </article>
+
+        <article className="gis-kpi-card gis-kpi-card--terracotta">
+          <div className="gis-kpi-top">
+            <span className="gis-kpi-label">
+              {language === 'ar' ? 'أولوية حرجة وعالية' : 'High & Critical'}
+            </span>
+            <span className="gis-kpi-icon" aria-hidden="true">
+              <AlertTriangle size={17} />
+            </span>
+          </div>
+          <strong className="gis-kpi-value">
+            {formatNumber(priorityCount, language)}
+          </strong>
+          <span className="gis-kpi-meta">
+            {language === 'ar'
+              ? 'تتطلب استجابة سريعة'
+              : 'Urgent severity tier'}
+          </span>
+        </article>
       </div>
 
-      <div className="gis-metrics">
-        <div className="gis-metric">
-          <span>{t('matchingReports')}</span>
-          <strong>{formatNumber(filteredReports.length, language)}</strong>
-        </div>
-        <div className="gis-metric">
-          <span>{t('mappedReports')}</span>
-          <strong>{formatNumber(mappedReports.length, language)}</strong>
-        </div>
-        
-      </div>
+      <div className="gis-command-bar">
+        <div className="gis-command-top">
+          <div className="gis-command-title-group">
+            <span className="gis-command-title">
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              <span>
+                {language === 'ar' ? 'عوامل تصفية الخريطة' : 'Spatial Filters'}
+              </span>
+            </span>
+            {activeFilterCount > 0 && (
+              <>
+                <span className="gis-filter-badge">
+                  {language === 'ar'
+                    ? `${formatNumber(activeFilterCount, language)} نشط`
+                    : `${formatNumber(activeFilterCount, language)} active`}
+                </span>
+                <button
+                  type="button"
+                  className="gis-reset-filters"
+                  onClick={resetAllFilters}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>
+                    {language === 'ar' ? 'إعادة ضبط' : 'Reset'}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
 
-      <div className="gis-filters">
+          <div className="gis-view-toggle" role="group" aria-label={t('reports')}>
+            <button
+              type="button"
+              className={view === 'map' ? 'active' : ''}
+              aria-pressed={view === 'map'}
+              onClick={() => setView('map')}
+            >
+              <MapIcon size={14} aria-hidden="true" />
+              <span>{t('mapView')}</span>
+            </button>
+            <button
+              type="button"
+              className={view === 'list' ? 'active' : ''}
+              aria-pressed={view === 'list'}
+              onClick={() => setView('list')}
+            >
+              <List size={14} aria-hidden="true" />
+              <span>{t('listView')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="gis-filters gis-filters-grid">
         <FilterDropdown
           label={t('status')}
           value={statusFilter}
@@ -1276,7 +1579,7 @@ const areasWithGovernorates = useMemo(() => {
             { value: 'all', label: t('allCategories') },
             ...categories.map((category) => ({
               value: category,
-              label: translateCategory(category, language),
+              label: translateCategoryFilterLabel(category, language),
             })),
           ]}
         />
@@ -1303,7 +1606,7 @@ const areasWithGovernorates = useMemo(() => {
             { value: 'all', label: t('allDepartments') },
             ...departments.map((department) => ({
               value: department,
-              label: translateDepartment(department, language),
+              label: translateDepartmentFilterLabel(department, language),
             })),
             { value: NONE_VALUE, label: t('unassigned') },
           ]}
@@ -1398,23 +1701,6 @@ const areasWithGovernorates = useMemo(() => {
           ]}
         />
       </div>
-      <div className="gis-view-toggle" role="group" aria-label={t('reports')}>
-        <button
-          type="button"
-          className={view === 'map' ? 'active' : ''}
-          aria-pressed={view === 'map'}
-          onClick={() => setView('map')}
-        >
-          {t('mapView')}
-        </button>
-        <button
-          type="button"
-          className={view === 'list' ? 'active' : ''}
-          aria-pressed={view === 'list'}
-          onClick={() => setView('list')}
-        >
-          {t('listView')}
-        </button>
       </div>
 
       {error && (
@@ -1427,6 +1713,7 @@ const areasWithGovernorates = useMemo(() => {
 
       {view === 'map' && (
       <>
+      <div className="gis-map-surface">
       <div className="gis-map-frame">
         {loading && reports.length === 0 && !error ? (
           <div className="gis-loading">{language === 'ar' ? '\u062c\u0627\u0631\u064d \u062a\u062d\u0645\u064a\u0644 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0628\u0644\u0627\u063a\u0627\u062a...' : 'Loading report data...'}</div>
@@ -1491,7 +1778,7 @@ const areasWithGovernorates = useMemo(() => {
       <Popup>
         <strong>{report.report_code || report.id}</strong>
         <br />
-        {report.category ? translateCategory(report.category, language) : t('uncategorized')}
+        {report.category ? translateCategoryFilterLabel(report.category, language) : t('uncategorized')}
         <br />
         {t('status')}: {report.status ? translateStatus(report.status, language) : t('unknown')}
         <br />
@@ -1514,6 +1801,7 @@ const areasWithGovernorates = useMemo(() => {
         )}
       </div>
 
+      <div className="gis-legend-footer">
       <div className="gis-legend">
         <strong>{t('severity')}</strong>
         {SEVERITY_LEVELS.map((level) => (
@@ -1542,6 +1830,8 @@ const areasWithGovernorates = useMemo(() => {
             {translateStatus(status, language)}
           </span>
         ))}
+      </div>
+      </div>
       </div>
 
       {mappedReports.length === 0 && !loading && !error && (
@@ -1588,7 +1878,7 @@ const areasWithGovernorates = useMemo(() => {
                     <td>{report.report_code || report.id}</td>
                     <td>
                       {report.category
-                        ? translateCategory(report.category, language)
+                        ? translateCategoryFilterLabel(report.category, language)
                         : t('uncategorized')}
                     </td>
                     <td>
@@ -1610,7 +1900,7 @@ const areasWithGovernorates = useMemo(() => {
                         ? translateStatus(report.status, language)
                         : t('unknown')}
                     </td>
-                    <td>{report.department ? translateDepartment(report.department, language) : t('unassigned')}</td>
+                    <td>{report.department ? translateDepartmentFilterLabel(report.department, language) : t('unassigned')}</td>
                     <td>{formatDate(report.created_at, language)}</td>
                     <td>
                       <button
@@ -1716,7 +2006,7 @@ const areasWithGovernorates = useMemo(() => {
                 <span>{getTranslation(language, 'category')}</span>
                 <strong>
                   {selected.category
-                    ? translateCategory(selected.category, language)
+                    ? translateCategoryFilterLabel(selected.category, language)
                     : getTranslation(language, 'notSpecified')}
                 </strong>
               </div>
@@ -1740,7 +2030,7 @@ const areasWithGovernorates = useMemo(() => {
                 <span>{getTranslation(language, 'department')}</span>
                 <strong>
                   {selected.department
-                    ? translateDepartment(selected.department, language)
+                    ? translateDepartmentFilterLabel(selected.department, language)
                     : getTranslation(language, 'unassigned')}
                 </strong>
               </div>

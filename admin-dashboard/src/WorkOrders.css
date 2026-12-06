@@ -1685,3 +1685,399 @@ html[data-theme="dark"] .work-orders-page .wo-drawer-action-card h4 {
 }
 
 
+
+/* =====================================================
+   CIVICGUARD WORK ORDERS DARK FILTER FIX
+   ===================================================== */
+
+html[data-theme="dark"] .work-orders-page .wo-filters-group {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-select-wrap {
+  background: #172B45 !important;
+  border: 1px solid #3B506B !important;
+  border-radius: 10px;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-select-wrap select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #F1F5F9 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-select-wrap select option {
+  background: #172B45;
+  color: #F1F5F9;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-select-arrow {
+  color: #C49A45 !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+/* Unified Work Orders search and filters - Light & Dark */
+.work-orders-page .wo-search-control {
+  background: #FFFCF6 !important;
+  border: 1px solid #D9C6A1 !important;
+  border-radius: 10px;
+}
+
+.work-orders-page .wo-search-control input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.work-orders-page .wo-select-wrap {
+  background: #FFFCF6 !important;
+  border: 1px solid #D9C6A1 !important;
+  border-radius: 10px;
+}
+
+.work-orders-page .wo-select-wrap select {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-search-control {
+  background: #172B45 !important;
+  border-color: #3B506B !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-search-control input {
+  background: transparent !important;
+  border: 0 !important;
+  color: #F1F5F9 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-select-wrap {
+  background: #172B45 !important;
+  border: 1px solid #3B506B !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-select-wrap select {
+  background: transparent !important;
+  border: 0 !important;
+  color: #F1F5F9 !important;
+  box-shadow: none !important;
+}
+
+
+/* Work Orders table: outer corners only */
+.work-orders-page .wo-table-wrapper {
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+.work-orders-page .wo-table {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 0 !important;
+}
+
+.work-orders-page .wo-table th,
+.work-orders-page .wo-table td {
+  border-radius: 0 !important;
+}
+
+/* Empty state: remove the extra icon box */
+.work-orders-page .wo-empty-icon-wrap {
+  width: auto !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 0 4px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--cg-text-muted, #8490a3) !important;
+}
+
+.work-orders-page .wo-empty-state {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+.work-orders-page .wo-empty-cell {
+  background: transparent !important;
+}
+
+/* Restore table column separators and preserve outer corners */
+.work-orders-page .wo-table {
+  border-collapse: collapse !important;
+  border-spacing: 0 !important;
+}
+
+.work-orders-page .wo-table th,
+.work-orders-page .wo-table td {
+  border-radius: 0 !important;
+  border-inline-start: 1px solid var(--cg-border, #e8edf4);
+}
+
+.work-orders-page .wo-table th:last-child,
+.work-orders-page .wo-table td:last-child {
+  border-inline-end: 1px solid var(--cg-border, #e8edf4);
+}
+
+.work-orders-page .wo-table-wrapper {
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+/* Empty state: stronger text contrast */
+.work-orders-page .wo-empty-state h3 {
+  color: #17365B !important;
+  font-weight: 800 !important;
+}
+
+.work-orders-page .wo-empty-state p {
+  color: #475569 !important;
+}
+
+.work-orders-page .wo-empty-icon-wrap {
+  color: #64748b !important;
+}
+
+/* Dark mode */
+html[data-theme="dark"] .work-orders-page .wo-empty-state h3 {
+  color: #F1EBDD !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-empty-state p {
+  color: #CBD5E1 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-empty-icon-wrap {
+  color: #B8C7D9 !important;
+}
+
+/* Work Orders table headers: follow page language direction */
+.work-orders-page .wo-table th {
+  text-align: start !important;
+  direction: inherit !important;
+}
+
+/* Match Work Orders KPI cards with Reports statistics cards */
+.work-orders-page .wo-kpis-grid {
+  gap: 20px;
+}
+
+.work-orders-page .wo-kpi-card {
+  min-height: 158px;
+  padding: 25px 24px;
+  border: 1px solid #e4eaf2;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(22, 42, 70, 0.035);
+}
+
+.work-orders-page .wo-kpi-card:hover {
+  transform: translateY(-3px);
+  border-color: #cbd9eb;
+  box-shadow: 0 12px 28px rgba(22, 42, 70, 0.075);
+}
+
+.work-orders-page .wo-kpi-number-wrap {
+  margin: 8px 0 12px;
+}
+
+.work-orders-page .wo-kpi-value {
+  font-size: clamp(30px, 2.4vw, 38px);
+  line-height: 1.15;
+  font-weight: 780;
+  letter-spacing: -1.2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.work-orders-page .wo-kpi-subtext {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Fix Create Work Order modal extra white space in Dark Mode */
+html[data-theme="dark"] .work-orders-page .wo-create-dialog {
+  height: auto;
+  min-height: 0;
+  justify-content: flex-start;
+  background: var(--cg-surface) !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-create-form {
+  flex: 0 1 auto;
+  min-height: 0;
+  background: var(--cg-surface) !important;
+}
+
+
+/* Fix Create Work Order modal extra white space in Dark Mode */
+html[data-theme="dark"] .work-orders-page .wo-create-dialog {
+  height: auto;
+  min-height: 0;
+  justify-content: flex-start;
+  background: var(--cg-surface) !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-create-form {
+  flex: 0 1 auto;
+  min-height: 0;
+  background: var(--cg-surface) !important;
+}
+
+
+/* Complete Create Modal dark surfaces */
+html[data-theme="dark"] .work-orders-page .wo-create-dialog-header,
+html[data-theme="dark"] .work-orders-page .wo-create-form,
+html[data-theme="dark"] .work-orders-page .wo-form-fieldset,
+html[data-theme="dark"] .work-orders-page .wo-selected-report-preview-card,
+html[data-theme="dark"] .work-orders-page .wo-report-search-input-wrap,
+html[data-theme="dark"] .work-orders-page .wo-report-picker-select,
+html[data-theme="dark"] .work-orders-page .wo-dialog-close-btn {
+  background: #111c2e !important;
+  color: #e5edf7 !important;
+  border-color: #29384d !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-create-dialog,
+html[data-theme="dark"] .work-orders-page .wo-create-form {
+  background: #111c2e !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-form-legend,
+html[data-theme="dark"] .work-orders-page .wo-form-field label,
+html[data-theme="dark"] .work-orders-page .wo-preview-grid span,
+html[data-theme="dark"] .work-orders-page .wo-preview-desc p {
+  color: #d2ddec !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-report-picker-select option {
+  background: #111c2e;
+  color: #e5edf7;
+}
+
+
+/* Create report search - match main toolbar search */
+.work-orders-page .wo-report-search-input-wrap {
+  background: #FFFCF6 !important;
+  border: 1px solid #D9C6A1 !important;
+  border-radius: 10px !important;
+}
+
+.work-orders-page .wo-report-search-input-wrap input {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-report-search-input-wrap {
+  background: #111C2E !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-report-search-input-wrap input {
+  background: transparent !important;
+  color: #F1F5F9 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+
+
+
+/* Dark theme: Work Orders toolbar fields */
+html[data-theme="dark"] .work-orders-page .wo-search-control,
+html[data-theme="dark"] .work-orders-page .wo-select-wrap {
+  background: #111C2E !important;
+}
+
+
+/* Work Orders KPI cards - target color */
+html[data-theme="dark"] .work-orders-page .wo-kpi-card {
+  background: #132236 !important;
+}
+
+/* Work Orders KPI accent bars - dark mode */
+html[data-theme="dark"] .work-orders-page .wo-kpi-card::before {
+  display: block !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  z-index: 1;
+  background: #3478f6;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(2)::before {
+  background: #f3a847 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(3)::before {
+  background: #8b5cf6 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(4)::before {
+  background: #20a889 !important;
+}
+
+/* Work Orders KPI cards - dark mode accent borders */
+html[data-theme="dark"] .work-orders-page .wo-kpi-card {
+  border-inline-start: 3px solid #17365B !important;
+  background: #132236 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(1) {
+  border-inline-start-color: #17365B !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(2) {
+  border-inline-start-color: #C49A45 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(3) {
+  border-inline-start-color: #398C87 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(4) {
+  border-inline-start-color: #2C7A5B !important;
+}
+
+
+/* Work Orders KPI cards - dark mode accent borders */
+html[data-theme="dark"] .work-orders-page .wo-kpi-card {
+  border-inline-start: 3px solid #17365B !important;
+  background: #132236 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(1) {
+  border-inline-start-color: #17365B !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(2) {
+  border-inline-start-color: #C49A45 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(3) {
+  border-inline-start-color: #398C87 !important;
+}
+
+html[data-theme="dark"] .work-orders-page .wo-kpi-card:nth-child(4) {
+  border-inline-start-color: #2C7A5B !important;
+}
+
+
+/* Remove old top accent bar from Work Orders KPI cards */
+.work-orders-page .wo-kpi-card::before {
+  display: none !important;
+  content: none !important;
+}
+
