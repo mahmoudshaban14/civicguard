@@ -1002,3 +1002,176 @@ html[data-theme="dark"] .up-audit-schema-chips span {
   border-color: #2f435d;
   color: #cbd5e1;
 }
+
+/* ── Add User Field Validation & Password Controls ─────────────────────────── */
+
+.dashboard .up-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dashboard .add-user-form .up-form-field label {
+  margin-top: 6px;
+}
+
+.dashboard .add-user-form input.up-input-invalid,
+.dashboard .add-user-form select.up-input-invalid,
+.dashboard .up-password-input-wrap.up-input-invalid {
+  border-color: #dc2626 !important;
+  background: #fffafa;
+}
+
+.dashboard .add-user-form input.up-input-invalid:focus,
+.dashboard .add-user-form select.up-input-invalid:focus,
+.dashboard .up-password-input-wrap.up-input-invalid:focus-within {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.dashboard .up-field-error {
+  margin: 2px 0 0;
+  color: #b91c1c;
+  font-size: 12.2px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.dashboard .up-password-input-wrap {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-height: 45px;
+  border: 1px solid #ccd9e8;
+  border-radius: 9px;
+  background: #fbfdff;
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dashboard .up-password-input-wrap:focus-within {
+  border-color: #3478c6;
+  box-shadow: 0 0 0 3px rgba(52, 120, 198, 0.12);
+}
+
+.dashboard .add-user-form .up-password-input-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 43px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.dashboard .up-password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  border: 0;
+  border-inline-start: 1px solid #dbe5f0;
+  background: transparent;
+  color: #4b627b;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.dashboard .up-password-toggle:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.dashboard .up-password-toggle:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+}
+
+.dashboard .up-password-checklist {
+  list-style: none;
+  margin: 4px 0 2px;
+  padding: 9px 11px;
+  border: 1px solid #e3ebf4;
+  border-radius: 9px;
+  background: #f8fbff;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.dashboard .up-password-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #64758b;
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.dashboard .up-password-rule svg {
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+.dashboard .up-password-rule.is-met {
+  color: #15803d;
+  font-weight: 650;
+}
+
+.dashboard .up-password-rule.is-met svg {
+  color: #16a34a;
+}
+
+@media (max-width: 560px) {
+  .dashboard .up-password-checklist {
+    grid-template-columns: 1fr;
+  }
+}
+
+html[data-theme="dark"] .dashboard .add-user-form input.up-input-invalid,
+html[data-theme="dark"] .dashboard .add-user-form select.up-input-invalid,
+html[data-theme="dark"] .dashboard .up-password-input-wrap.up-input-invalid {
+  border-color: #f87171 !important;
+  background: #281317;
+}
+
+html[data-theme="dark"] .dashboard .up-field-error {
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .dashboard .up-password-input-wrap {
+  background: #0d1829;
+  border-color: #34465e;
+}
+
+html[data-theme="dark"] .dashboard .up-password-toggle {
+  border-inline-start-color: #2c3e55;
+  color: #9fb4cc;
+}
+
+html[data-theme="dark"] .dashboard .up-password-toggle:hover {
+  background: #182a42;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .dashboard .up-password-checklist {
+  background: #0e1828;
+  border-color: #29384d;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule {
+  color: #94a6bc;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule svg {
+  color: #64748b;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule.is-met {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule.is-met svg {
+  color: #4ade80;
+}

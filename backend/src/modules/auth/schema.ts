@@ -12,7 +12,19 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export const createUserSchema = z.object({
   full_name: z.string().trim().min(2).max(120),
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
-  password: z.string().min(10).max(128),
+  password: z
+    .string()
+    .min(10, 'Password must be at least 10 characters.')
+    .max(128, 'Password must be at most 128 characters.')
+    .refine((value) => /[A-Z]/.test(value), {
+      message: 'Password must contain at least one uppercase letter.',
+    })
+    .refine((value) => /[a-z]/.test(value), {
+      message: 'Password must contain at least one lowercase letter.',
+    })
+    .refine((value) => /[^A-Za-z0-9]/.test(value), {
+      message: 'Password must contain at least one special character.',
+    }),
   // Citizens sign up themselves; this endpoint only creates staff accounts.
   role: z.enum(['admin', 'department_manager', 'employee']),
   department_id: z.string().guid('department_id must be a valid UUID').optional(),
