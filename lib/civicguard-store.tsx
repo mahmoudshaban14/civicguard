@@ -324,7 +324,6 @@ export function CivicGuardProvider({ children }: PropsWithChildren) {
   department: 'Manual Routing',
   secondaryIssues: [],
   requiresManualReview: true,
-  possibleDuplicate: '',
   recommendedAction: 'Manual review required',
   source: 'fallback',
 };

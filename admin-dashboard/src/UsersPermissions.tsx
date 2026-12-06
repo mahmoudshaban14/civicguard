@@ -1792,7 +1792,7 @@ export default function UsersPermissions({
       return
     }
     if (selectedNewRole === 'department_manager' && !roleDepartmentId) {
-      setRoleErrorKey('roleMissingDeptBlock')
+      setRoleErrorKey('valDepartmentInvalid')
       return
     }
 
