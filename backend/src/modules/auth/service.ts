@@ -225,6 +225,9 @@ export async function promoteUser(targetUserId: string, _input: import('./schema
     .maybeSingle();
 
   if (updateError) {
+    if (/active work orders are assigned/i.test(updateError.message)) {
+      throw new AppError(409, 'ACTIVE_WORK_ORDERS_CONFLICT', updateError.message);
+    }
     throw new Error(`Failed to promote user: ${updateError.message}`);
   }
 
@@ -379,97 +382,59 @@ export async function updateUserRole(
     throw new AppError(404, 'NOT_FOUND', 'User not found');
   }
 
-  // Resolve target department_id according to role rules before making any DB write.
-  let resolvedDepartmentId: string | null;
-
-  if (input.role === 'admin' || input.role === 'citizen') {
-    if (input.department_id !== undefined && input.department_id !== null) {
-      throw new AppError(
-        400,
-        'INVALID_DEPARTMENT',
-        `${input.role === 'admin' ? 'Admin' : 'Citizen'} accounts cannot be assigned to a department.`,
-      );
-    }
-    resolvedDepartmentId = null;
-  } else if (input.role === 'department_manager') {
-    resolvedDepartmentId =
-      input.department_id !== undefined ? input.department_id : (profile.department_id ?? null);
-    if (!resolvedDepartmentId) {
-      throw new AppError(
-        400,
-        'INVALID_DEPARTMENT',
-        'A valid department_id is required to assign the department_manager role.',
-      );
-    }
-  } else {
-    // employee: preserve existing department_id unless explicitly updated
-    resolvedDepartmentId =
-      input.department_id !== undefined ? input.department_id : (profile.department_id ?? null);
+  // Enforce the approved business rule: only employee -> department_manager is allowed.
+  if (profile.role !== 'employee' || input.role !== 'department_manager') {
+    throw new AppError(
+      403,
+      'ROLE_TRANSITION_NOT_ALLOWED',
+      `Role transition from '${profile.role}' to '${input.role}' is not allowed. Only promoting an employee to department_manager is permitted.`,
+    );
   }
 
-  // Verify department existence when assigning department_manager or changing to a non-null department.
-  const shouldVerifyDepartment =
-    resolvedDepartmentId !== null &&
-    (input.role === 'department_manager' || input.department_id !== undefined);
-
-  if (shouldVerifyDepartment) {
-    const { data: department, error: deptError } = await supabase
-      .from('departments')
-      .select('id')
-      .eq('id', resolvedDepartmentId)
-      .maybeSingle();
-
-    if (deptError) {
-      throw new AppError(
-        503,
-        'DEPARTMENT_LOOKUP_FAILED',
-        'Unable to verify the department right now.',
-      );
-    }
-
-    if (!department) {
-      throw new AppError(400, 'INVALID_DEPARTMENT', 'The selected department does not exist.');
-    }
+  // Employee must already belong to a valid department; promotion cannot change department.
+  if (!profile.department_id) {
+    throw new AppError(
+      400,
+      'INVALID_DEPARTMENT',
+      'Cannot promote an employee without an assigned department.',
+    );
   }
 
-  // Protect against demoting the last active administrator.
-  if (profile.role === 'admin' && input.role !== 'admin' && profile.is_active !== false) {
-    const { count, error: countError } = await supabase
-      .from('profiles')
-      .select('id', { count: 'exact', head: true })
-      .eq('role', 'admin')
-      .eq('is_active', true);
-
-    if (countError) {
-      throw new Error(`Failed to count active administrators: ${countError.message}`);
-    }
-
-    if ((count ?? 0) <= 1) {
-      throw new AppError(
-        409,
-        'LAST_ADMIN_PROTECTED',
-        'Cannot demote the last active administrator in the system.',
-      );
-    }
+  if (input.department_id !== undefined && input.department_id !== profile.department_id) {
+    throw new AppError(
+      400,
+      'INVALID_DEPARTMENT',
+      'Cannot change the employee department during role promotion.',
+    );
   }
 
-  // No-op when role and department are already identical.
-  if (profile.role === input.role && (profile.department_id ?? null) === resolvedDepartmentId) {
-    return {
-      user: profile,
-      previous_role: profile.role,
-    };
+  const { data: department, error: deptError } = await supabase
+    .from('departments')
+    .select('id')
+    .eq('id', profile.department_id)
+    .maybeSingle();
+
+  if (deptError) {
+    throw new AppError(
+      503,
+      'DEPARTMENT_LOOKUP_FAILED',
+      'Unable to verify the department right now.',
+    );
   }
 
-  // Optimistic concurrency check on current role.
+  if (!department) {
+    throw new AppError(400, 'INVALID_DEPARTMENT', 'The assigned department does not exist.');
+  }
+
+  // Optimistic concurrency check on current role and department_id.
   const { data: updated, error: updateError } = await supabase
     .from('profiles')
     .update({
-      role: input.role,
-      department_id: resolvedDepartmentId,
+      role: 'department_manager',
     })
     .eq('id', targetUserId)
-    .eq('role', profile.role)
+    .eq('role', 'employee')
+    .eq('department_id', profile.department_id)
     .select(
       'id, role, full_name, display_name, email, national_id, phone_number, department_id, is_active, created_at',
     )
@@ -486,12 +451,92 @@ export async function updateUserRole(
     throw new AppError(
       409,
       'ROLE_CHANGE_CONFLICT',
-      'User role changed concurrently; please retry.',
+      'User role or department changed concurrently; please retry.',
     );
   }
 
   return {
     user: updated,
     previous_role: profile.role,
+  };
+}
+
+export async function updateCitizenAccountStatus(
+  actorUserId: string,
+  targetUserId: string,
+  input: import('./schema.js').UpdateUserStatusInput,
+) {
+  if (actorUserId === targetUserId && input.is_active === false) {
+    throw new AppError(
+      400,
+      'CANNOT_DEACTIVATE_SELF',
+      'Administrators cannot deactivate their own account.',
+    );
+  }
+
+  const supabase = getSupabaseAdmin();
+
+  const { data: profile, error: fetchError } = await supabase
+    .from('profiles')
+    .select('id, role, is_active')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (fetchError) {
+    throw new Error(`Failed to fetch user profile: ${fetchError.message}`);
+  }
+
+  if (!profile) {
+    throw new AppError(404, 'NOT_FOUND', 'User not found');
+  }
+
+  if (profile.role !== 'citizen') {
+    throw new AppError(
+      403,
+      'CITIZEN_ONLY_OPERATION',
+      `Account activation and deactivation via this endpoint is restricted to citizen accounts (current role: '${profile.role}').`,
+    );
+  }
+
+  const previousIsActive = profile.is_active !== false;
+
+  if (previousIsActive === input.is_active) {
+    return {
+      user: {
+        id: profile.id as string,
+        is_active: previousIsActive,
+      },
+      previous_is_active: previousIsActive,
+      changed: false,
+    };
+  }
+
+  const { data: updated, error: updateError } = await supabase
+    .from('profiles')
+    .update({ is_active: input.is_active })
+    .eq('id', targetUserId)
+    .eq('role', 'citizen')
+    .select('id, is_active')
+    .maybeSingle();
+
+  if (updateError) {
+    throw new Error(`Failed to update citizen account status: ${updateError.message}`);
+  }
+
+  if (!updated) {
+    throw new AppError(
+      409,
+      'STATUS_CHANGE_CONFLICT',
+      'User account changed concurrently; please retry.',
+    );
+  }
+
+  return {
+    user: {
+      id: updated.id as string,
+      is_active: Boolean(updated.is_active),
+    },
+    previous_is_active: previousIsActive,
+    changed: true,
   };
 }

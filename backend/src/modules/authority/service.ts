@@ -31,9 +31,9 @@ export async function listAuthorityReports(
 ) {
   const supabase = getSupabaseAdmin();
 
-  // Safe defaults when pagination parameters are missing
-  const limit = query.limit ?? 50;
-  const offset = query.offset ?? 0;
+  // Safe defaults when pagination parameters are missing (coerce in case Express 5 leaves query values as strings)
+  const limit = Number(query.limit ?? 50);
+  const offset = Number(query.offset ?? 0);
 
   let dbQuery = supabase
     .from('reports')
@@ -52,6 +52,7 @@ export async function listAuthorityReports(
       image_path,
       explanation,
       department,
+      assigned_department_id,
       requires_manual_review,
       created_at,
       updated_at

@@ -82,3 +82,11 @@ export const updateUserRoleBodySchema = z.object({
 
 export type UpdateUserRoleInput = z.infer<typeof updateUserRoleBodySchema>;
 
+export const updateUserStatusBodySchema = z.object({
+  is_active: z.boolean({
+    message: 'is_active must be a boolean',
+  }),
+});
+
+export type UpdateUserStatusInput = z.infer<typeof updateUserStatusBodySchema>;
+
