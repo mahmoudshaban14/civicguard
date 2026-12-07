@@ -1,71 +1,87 @@
 import React, { useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  SafeAreaView,
-  Alert,
-  ActivityIndicator,
-  Image,
+  View,
 } from 'react-native';
-import { Camera, MapPin, Send, Sparkles, Navigation } from 'lucide-react-native';
+import { Camera, CheckCircle2, Navigation, Send, Sparkles } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
+
+import { SafeAreaView } from '@/components/ui/primitives/SafeAreaView';
+import { CivicButton } from '@/components/civic/CivicButton';
+import { CivicInput } from '@/components/civic/CivicInput';
 import { useCivicGuard } from '@/lib/civicguard-store';
 import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { FONTS, RADII, createShadow } from '@/lib/theme';
 
 export default function ReportScreen() {
   const router = useRouter();
-  const { updateDraft, analyzeDraft, submitDraft, fetchReports } = useCivicGuard(); // الربط الحقيقي بـ Supabase Store
+  const { updateDraft, analyzeDraft, submitDraft, fetchReports } = useCivicGuard();
   const { lang } = useLanguage();
+  const { palette } = useAppTheme();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [_category, setCategory] = useState('');
-  const [locationCoords, setLocationCoords] = useState<{ latitude: number; longitude: number; address: string } | null>(null);
+  const [locationCoords, setLocationCoords] = useState<{
+    latitude: number;
+    longitude: number;
+    address: string;
+  } | null>(null);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
 
+  const isRTL = lang === 'ar';
+  const textAlignStyle = isRTL ? ('right' as const) : ('left' as const);
+  const flexDirectionStyle = isRTL ? ('row-reverse' as const) : ('row' as const);
+
   const t = {
     ar: {
+      eyebrow: 'بلاغ مواطن جديد',
       title: 'تقديم بلاغ جديد',
       subtitle: 'قم بتوثيق المشكلة لمساعدة الجهات المختصة في حلها بسرعة',
-      quickFillBtn: 'تعبئة سريعة للنموذج',
+      quickFillBtn: 'تعبئة سريعة',
       reportTitleLabel: 'عنوان البلاغ',
       reportTitlePlaceholder: 'مثال: حفرة رئيسية في شارع النصر',
-      descLabel: 'تفاصيل وماذا يحدث؟',
+      descLabel: 'تفاصيل المشكلة',
       descPlaceholder: 'اشرح المشكلة بالتفصيل...',
-      locationLabel: 'الموقع الجغرافي (من التليفون)',
-      getLocationBtn: 'الحصول على موقعي الحالي عبر الـ GPS',
+      locationLabel: 'الموقع الجغرافي',
+      getLocationBtn: 'تحديد موقعي الحالي عبر الـ GPS',
       locatingText: 'جاري تحديد موقعك الجغرافي...',
       locationSet: 'تم تحديد الموقع بنجاح',
       uploadPhoto: 'إرفاق صورة البلاغ (إلزامي)',
-      changePhoto: 'تغيير الصورة المرفقة',
-      submitBtn: 'إرسال البلاغ للسيرفر الآن',
-      successMsg: 'تم إرسال بلاغك وحفظه في داتابيز Supabase بنجاح وسيظهر في بلاغاتي.',
+      changePhoto: 'تغيير الصورة',
+      submitBtn: 'إرسال البلاغ الآن',
       errorTitle: 'حقول ناقصة مطلوبة!',
       errorMsg: 'عذراً، لا يمكن الإرسال. تأكد من إدخال العنوان، التفاصيل، الموقع الجغرافي، وإرفاق صورة المشكلة.',
     },
     en: {
+      eyebrow: 'NEW CITIZEN REPORT',
       title: 'Submit New Report',
-      subtitle: 'Document the issue to help authorities resolve it quickly',
-      quickFillBtn: 'Quick Form Auto-Fill',
+      subtitle: 'Document the issue to help municipal teams resolve it quickly',
+      quickFillBtn: 'Quick Auto-Fill',
       reportTitleLabel: 'Report Title',
       reportTitlePlaceholder: 'e.g., Pothole on Al-Nasr street',
       descLabel: 'What is happening?',
       descPlaceholder: 'Describe the issue in detail...',
-      locationLabel: 'Geographic Location (From Device)',
+      locationLabel: 'Geographic Location',
       getLocationBtn: 'Get My Current GPS Location',
       locatingText: 'Fetching your location...',
       locationSet: 'Location acquired successfully',
       uploadPhoto: 'Attach Report Photo (Mandatory)',
-      changePhoto: 'Change Attached Photo',
-      submitBtn: 'Submit Report to Server Now',
-      successMsg: 'Your report has been successfully submitted and saved to Supabase.',
+      changePhoto: 'Change Photo',
+      submitBtn: 'Submit Report Now',
       errorTitle: 'Missing Required Fields!',
       errorMsg: 'Cannot submit. Please make sure title, description, GPS location, and photo are provided.',
     },
@@ -76,7 +92,12 @@ export default function ReportScreen() {
       setLocating(true);
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(lang === 'ar' ? 'خطأ في الإذن' : 'Permission Denied', lang === 'ar' ? 'يجب السماح بالتطبيق بالوصول للموقع الجغرافي.' : 'Location permission is required.');
+        Alert.alert(
+          lang === 'ar' ? 'خطأ في الإذن' : 'Permission Denied',
+          lang === 'ar'
+            ? 'يجب السماح بالتطبيق بالوصول للموقع الجغرافي.'
+            : 'Location permission is required.',
+        );
         setLocating(false);
         return;
       }
@@ -100,7 +121,10 @@ export default function ReportScreen() {
     } catch (error) {
       setLocating(false);
       console.error(error);
-      Alert.alert(lang === 'ar' ? 'خطأ' : 'Error', lang === 'ar' ? 'فشل جلب الموقع، تأكد من تفعيل الـ GPS.' : 'Failed to fetch location.');
+      Alert.alert(
+        lang === 'ar' ? 'خطأ' : 'Error',
+        lang === 'ar' ? 'فشل جلب الموقع، تأكد من تفعيل الـ GPS.' : 'Failed to fetch location.',
+      );
     }
   };
 
@@ -128,13 +152,19 @@ export default function ReportScreen() {
 
   const handleQuickFill = () => {
     setTitle(lang === 'ar' ? 'تكدس مياه الأمطار الشديد' : 'Severe Rainwater Accumulation');
-    setDescription(lang === 'ar' ? 'تجمع كميات كبيرة من المياه تعيق حركة المرور بالكامل.' : 'Large water accumulation blocking traffic entirely.');
+    setDescription(
+      lang === 'ar'
+        ? 'تجمع كميات كبيرة من المياه تعيق حركة المرور بالكامل.'
+        : 'Large water accumulation blocking traffic entirely.',
+    );
     setLocationCoords({
       latitude: 30.0444,
       longitude: 31.2357,
       address: lang === 'ar' ? 'القاهرة، وسط البلد' : 'Cairo, Downtown',
     });
-    setImageUri('https://images.unsplash.com/photo-1515260268569-9271009adfdb?auto=format&fit=crop&q=80&w=600');
+    setImageUri(
+      'https://images.unsplash.com/photo-1515260268569-9271009adfdb?auto=format&fit=crop&q=80&w=600',
+    );
     setCategory(lang === 'ar' ? 'طرق ومواصلات' : 'Infrastructure');
   };
 
@@ -155,15 +185,8 @@ export default function ReportScreen() {
         imageUri: imageUri,
       };
 
-      // 1. تحديث الـ Draft في الـ Store بالبيانات اللي كتبها اليوزر
       updateDraft(draftData);
-
-      // 2. تحليل بالـ AI (اختياري لو متاح)
-      // Pass draftData + use the returned result: state set by updateDraft/analyzeDraft
-      // is not visible yet inside this handler.
       const analysis = await analyzeDraft(undefined, draftData);
-
-      // 3. الإرسال الفعلي لـ Supabase Database و Storage
       const result = await submitDraft(draftData, analysis);
 
       setLoading(false);
@@ -183,7 +206,12 @@ export default function ReportScreen() {
 
         router.replace('/(tabs)/reports');
       } else {
-        Alert.alert(lang === 'ar' ? 'خطأ في الحفظ' : 'Save Error', lang === 'ar' ? 'فشل حفظ البلاغ في السيرفر، تأكد من تسجيل الدخول.' : 'Failed to save report to server.');
+        Alert.alert(
+          lang === 'ar' ? 'خطأ في الحفظ' : 'Save Error',
+          lang === 'ar'
+            ? 'فشل حفظ البلاغ في السيرفر، تأكد من تسجيل الدخول.'
+            : 'Failed to save report to server.',
+        );
       }
     } catch (err) {
       setLoading(false);
@@ -192,178 +220,359 @@ export default function ReportScreen() {
     }
   };
 
-  const isRTL = lang === 'ar';
-  const textAlignStyle = isRTL ? 'right' : 'left';
-  const flexDirectionStyle = isRTL ? 'row-reverse' : 'row';
-
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 100 }}>
-        
-        <View style={{ flexDirection: flexDirectionStyle, justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-          <Text style={{ fontSize: 24, fontWeight: '800', color: '#0F172A', textAlign: textAlignStyle, flex: 1 }}>
-            {t.title}
-          </Text>
-          <TouchableOpacity
-            onPress={handleQuickFill}
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Header */}
+          <View
             style={{
-              backgroundColor: '#EFF6FF',
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 10,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              borderWidth: 1,
-              borderColor: '#BFDBFE',
+              flexDirection: flexDirectionStyle,
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              gap: 12,
+              marginBottom: 18,
             }}
           >
-            <Sparkles size={14} color="#1E3A8A" />
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1E3A8A' }}>
-              {t.quickFillBtn}
-            </Text>
-          </TouchableOpacity>
-        </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 10.5,
+                  fontFamily: FONTS.extrabold,
+                  color: palette.primary,
+                  letterSpacing: isRTL ? 0 : 1.4,
+                  textTransform: isRTL ? 'none' : 'uppercase',
+                  textAlign: textAlignStyle,
+                  marginBottom: 4,
+                }}
+              >
+                {t.eyebrow}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 25,
+                  fontFamily: FONTS.extrabold,
+                  color: palette.heading,
+                  textAlign: textAlignStyle,
+                }}
+              >
+                {t.title}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: FONTS.regular,
+                  color: palette.textSecondary,
+                  marginTop: 4,
+                  textAlign: textAlignStyle,
+                  lineHeight: 19,
+                }}
+              >
+                {t.subtitle}
+              </Text>
+            </View>
 
-        <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 20, textAlign: textAlignStyle }}>
-          {t.subtitle}
-        </Text>
+            <TouchableOpacity
+              onPress={handleQuickFill}
+              activeOpacity={0.8}
+              style={{
+                backgroundColor: palette.primarySoft,
+                paddingHorizontal: 11,
+                paddingVertical: 8,
+                borderRadius: RADII.button,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                borderWidth: 1,
+                borderColor: palette.primarySoftBorder,
+              }}
+            >
+              <Sparkles size={14} color={palette.primarySoftText} />
+              <Text style={{ fontSize: 11.5, fontFamily: FONTS.bold, color: palette.primarySoftText }}>
+                {t.quickFillBtn}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-        <View style={{ backgroundColor: '#FFFFFF', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#E2E8F0', elevation: 2 }}>
-          
-          <View style={{ marginBottom: 16 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6, textAlign: textAlignStyle }}>
-              {t.reportTitleLabel}
-            </Text>
-            <TextInput
+          {/* Form Card */}
+          <View
+            style={[
+              {
+                backgroundColor: palette.surface,
+                borderRadius: RADII.card,
+                padding: 20,
+                borderWidth: 1,
+                borderColor: palette.border,
+              },
+              createShadow('card', palette.shadowColor),
+            ]}
+          >
+            <CivicInput
+              label={t.reportTitleLabel}
               placeholder={t.reportTitlePlaceholder}
               value={title}
               onChangeText={setTitle}
-              placeholderTextColor="#94A3B8"
-              style={{ backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 12, padding: 12, textAlign: textAlignStyle, color: '#0F172A' }}
+              isRTL={isRTL}
             />
-          </View>
 
-          <View style={{ marginBottom: 16 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6, textAlign: textAlignStyle }}>
-              {t.descLabel}
-            </Text>
-            <TextInput
-              placeholder={t.descPlaceholder}
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              numberOfLines={4}
-              placeholderTextColor="#94A3B8"
-              style={{ backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: '#CBD5E1', borderRadius: 12, padding: 12, textAlign: textAlignStyle, height: 100, color: '#0F172A' }}
-            />
-          </View>
-
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6, textAlign: textAlignStyle }}>
-              {t.locationLabel}
-            </Text>
-
-            {locationCoords ? (
-              <View style={{ backgroundColor: '#F0FDF4', borderWidth: 1.5, borderColor: '#86EFAC', borderRadius: 12, padding: 14, flexDirection: flexDirectionStyle, alignItems: 'center', justifyContent: 'space-between' }}>
-                <View style={{ flexDirection: flexDirectionStyle, alignItems: 'center', gap: 8, flex: 1 }}>
-                  <MapPin size={20} color="#16A34A" />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534', textAlign: textAlignStyle }}>{t.locationSet}</Text>
-                    <Text style={{ fontSize: 11, color: '#4ADE80', textAlign: textAlignStyle }} numberOfLines={1}>{locationCoords.address}</Text>
-                  </View>
-                </View>
-                <TouchableOpacity onPress={handleGetLocation}>
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#1E3A8A', textDecorationLine: 'underline' }}>
-                    {isRTL ? 'تحديث' : 'Update'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                onPress={handleGetLocation}
-                disabled={locating}
+            {/* Description multiline input */}
+            <View style={{ marginBottom: 16 }}>
+              <Text
                 style={{
-                  backgroundColor: '#EFF6FF',
-                  borderWidth: 1.5,
-                  borderColor: '#93C5FD',
-                  borderRadius: 12,
-                  padding: 14,
-                  flexDirection: flexDirectionStyle,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
+                  fontSize: 13,
+                  fontFamily: FONTS.semibold,
+                  color: palette.textLabel,
+                  marginBottom: 7,
+                  textAlign: textAlignStyle,
                 }}
               >
-                {locating ? <ActivityIndicator size="small" color="#1E3A8A" /> : <Navigation size={18} color="#1E3A8A" />}
-                <Text style={{ color: '#1E3A8A', fontWeight: '700', fontSize: 13 }}>
-                  {locating ? t.locatingText : t.getLocationBtn}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
+                {t.descLabel}
+              </Text>
+              <TextInput
+                placeholder={t.descPlaceholder}
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                placeholderTextColor={palette.textMuted}
+                style={{
+                  backgroundColor: palette.inputBg,
+                  borderWidth: 1,
+                  borderColor: palette.inputBorder,
+                  borderRadius: RADII.input,
+                  padding: 13,
+                  textAlign: textAlignStyle,
+                  minHeight: 104,
+                  fontSize: 14,
+                  fontFamily: FONTS.regular,
+                  color: palette.text,
+                }}
+              />
+            </View>
 
-          <View style={{ marginBottom: 20 }}>
-            <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155', marginBottom: 6, textAlign: textAlignStyle }}>
-              {t.uploadPhoto}
-            </Text>
+            {/* GPS Location */}
+            <View style={{ marginBottom: 16 }}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: FONTS.semibold,
+                  color: palette.textLabel,
+                  marginBottom: 7,
+                  textAlign: textAlignStyle,
+                }}
+              >
+                {t.locationLabel}
+              </Text>
 
-            {imageUri ? (
-              <View style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', borderWidth: 1.5, borderColor: '#CBD5E1' }}>
-                <Image source={{ uri: imageUri }} style={{ width: '100%', height: 160 }} resizeMode="cover" />
-                <TouchableOpacity
-                  onPress={handlePickImage}
+              {locationCoords ? (
+                <View
                   style={{
-                    position: 'absolute',
-                    bottom: 10,
-                    right: 10,
-                    backgroundColor: 'rgba(15, 23, 42, 0.8)',
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    borderRadius: 8,
+                    backgroundColor: palette.tealSoft,
+                    borderWidth: 1,
+                    borderColor: palette.tealSoftBorder,
+                    borderRadius: RADII.md,
+                    padding: 13,
+                    flexDirection: flexDirectionStyle,
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
                   }}
                 >
-                  <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '700' }}>{t.changePhoto}</Text>
+                  <View
+                    style={{
+                      flexDirection: flexDirectionStyle,
+                      alignItems: 'center',
+                      gap: 10,
+                      flex: 1,
+                    }}
+                  >
+                    <CheckCircle2 size={20} color={palette.tealSoftText} />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontFamily: FONTS.bold,
+                          color: palette.tealSoftText,
+                          textAlign: textAlignStyle,
+                        }}
+                      >
+                        {t.locationSet}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 11.5,
+                          fontFamily: FONTS.medium,
+                          color: palette.textSecondary,
+                          textAlign: textAlignStyle,
+                          marginTop: 2,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {locationCoords.address}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity onPress={() => void handleGetLocation()} style={{ padding: 4 }}>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontFamily: FONTS.bold,
+                        color: palette.primary,
+                      }}
+                    >
+                      {isRTL ? 'تحديث' : 'Update'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => void handleGetLocation()}
+                  disabled={locating}
+                  activeOpacity={0.8}
+                  style={{
+                    backgroundColor: palette.primarySoft,
+                    borderWidth: 1,
+                    borderColor: palette.primarySoftBorder,
+                    borderRadius: RADII.input,
+                    padding: 14,
+                    flexDirection: flexDirectionStyle,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                  }}
+                >
+                  {locating ? (
+                    <ActivityIndicator size="small" color={palette.primarySoftText} />
+                  ) : (
+                    <Navigation size={17} color={palette.primarySoftText} />
+                  )}
+                  <Text
+                    style={{
+                      color: palette.primarySoftText,
+                      fontFamily: FONTS.bold,
+                      fontSize: 13,
+                    }}
+                  >
+                    {locating ? t.locatingText : t.getLocationBtn}
+                  </Text>
                 </TouchableOpacity>
-              </View>
-            ) : (
-              <TouchableOpacity
-                onPress={handlePickImage}
+              )}
+            </View>
+
+            {/* Photo Upload */}
+            <View style={{ marginBottom: 22 }}>
+              <Text
                 style={{
-                  flexDirection: flexDirectionStyle,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: '#F1F5F9',
-                  borderWidth: 1.5,
-                  borderColor: '#CBD5E1',
-                  borderStyle: 'dashed',
-                  borderRadius: 12,
-                  padding: 20,
+                  fontSize: 13,
+                  fontFamily: FONTS.semibold,
+                  color: palette.textLabel,
+                  marginBottom: 7,
+                  textAlign: textAlignStyle,
                 }}
               >
-                <Camera size={24} color="#475569" style={{ [isRTL ? 'marginLeft' : 'marginRight']: 8 }} />
-                <Text style={{ color: '#475569', fontWeight: '700', fontSize: 13 }}>
-                  {t.uploadPhoto}
-                </Text>
-              </TouchableOpacity>
-            )}
+                {t.uploadPhoto}
+              </Text>
+
+              {imageUri ? (
+                <View
+                  style={{
+                    position: 'relative',
+                    borderRadius: RADII.md,
+                    overflow: 'hidden',
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                  }}
+                >
+                  <Image
+                    source={{ uri: imageUri }}
+                    style={{ width: '100%', height: 175 }}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity
+                    onPress={() => void handlePickImage()}
+                    activeOpacity={0.85}
+                    style={{
+                      position: 'absolute',
+                      bottom: 10,
+                      right: isRTL ? undefined : 10,
+                      left: isRTL ? 10 : undefined,
+                      backgroundColor: 'rgba(16, 36, 61, 0.86)',
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: RADII.sm,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Camera size={14} color="#FFFFFF" />
+                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontFamily: FONTS.bold }}>
+                      {t.changePhoto}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => void handlePickImage()}
+                  activeOpacity={0.8}
+                  style={{
+                    flexDirection: flexDirectionStyle,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: palette.surfaceSubtle,
+                    borderWidth: 1.5,
+                    borderColor: palette.inputBorder,
+                    borderStyle: 'dashed',
+                    borderRadius: RADII.md,
+                    paddingVertical: 22,
+                    paddingHorizontal: 16,
+                    gap: 10,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 10,
+                      backgroundColor: palette.primarySoft,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Camera size={19} color={palette.primary} />
+                  </View>
+                  <Text
+                    style={{
+                      color: palette.textSecondary,
+                      fontFamily: FONTS.bold,
+                      fontSize: 13,
+                    }}
+                  >
+                    {t.uploadPhoto}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <CivicButton
+              label={t.submitBtn}
+              onPress={() => void handleSubmit()}
+              loading={loading}
+              isRTL={isRTL}
+              icon={<Send size={17} color="#FFFFFF" />}
+            />
           </View>
-
-          <TouchableOpacity
-            onPress={handleSubmit}
-            disabled={loading}
-            style={{ backgroundColor: '#1E3A8A', borderRadius: 14, paddingVertical: 15, flexDirection: flexDirectionStyle, alignItems: 'center', justifyContent: 'center', elevation: 3 }}
-          >
-            {loading ? <ActivityIndicator color="#FFF" /> : (
-              <>
-                <Send size={18} color="#FFF" style={{ [isRTL ? 'marginLeft' : 'marginRight']: 8 }} />
-                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 15 }}>{t.submitBtn}</Text>
-              </>
-            )}
-          </TouchableOpacity>
-
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

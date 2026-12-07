@@ -2,28 +2,21 @@ import React from 'react';
 import { FilePlus2, Home, Map, UserRound, ClipboardList } from 'lucide-react-native';
 import { Tabs } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useThemeColor } from 'heroui-native';
 import type { ColorValue } from 'react-native';
-import { useLanguage } from '@/lib/LanguageContext';
 
-const statusBarStyle = 'dark' as const;
+import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { FONTS } from '@/lib/theme';
+
 const icon =
   (Icon: typeof Home) =>
     ({ color, size }: { color: ColorValue; size: number }) => (
-      <Icon color={color} size={size ?? 23} strokeWidth={2.2} />
+      <Icon color={color} size={size ?? 21} strokeWidth={2} />
     );
 
 export default function TabLayout() {
-  // استخدام سياق اللغة التفاعلي بدلاً من الـ Polling والـ setInterval
   const { lang } = useLanguage();
-
-  const [background, border, accent, muted] = useThemeColor([
-    'background',
-    'border',
-    'accent',
-    'muted',
-  ]);
-
+  const { palette, isDark } = useAppTheme();
   const isRTL = lang === 'ar';
 
   const t = {
@@ -32,7 +25,7 @@ export default function TabLayout() {
       report: 'إبلاغ',
       reports: 'بلاغاتي',
       map: 'الخريطة',
-      profile: 'الملف الشخصي',
+      profile: 'حسابي',
     },
     en: {
       home: 'Home',
@@ -43,7 +36,6 @@ export default function TabLayout() {
     },
   }[lang];
 
-  // تعريف كروت الـ Tabs
   const screens = [
     <Tabs.Screen key="index" name="index" options={{ title: t.home, tabBarIcon: icon(Home) }} />,
     <Tabs.Screen key="report" name="report" options={{ title: t.report, tabBarIcon: icon(FilePlus2) }} />,
@@ -54,21 +46,22 @@ export default function TabLayout() {
 
   return (
     <>
-      <StatusBar style={statusBarStyle} />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Tabs
         screenOptions={{
           headerShown: false,
-          sceneStyle: { backgroundColor: background },
+          sceneStyle: { backgroundColor: palette.background },
           tabBarStyle: {
-            backgroundColor: background,
-            borderTopColor: border,
-            height: 72,
+            backgroundColor: palette.tabBarBg,
+            borderTopColor: palette.tabBarBorder,
+            borderTopWidth: 1,
+            height: 70,
             paddingTop: 7,
             paddingBottom: 9,
           },
-          tabBarLabelStyle: { fontSize: 10, fontFamily: 'Inter_600SemiBold' },
-          tabBarActiveTintColor: accent,
-          tabBarInactiveTintColor: muted,
+          tabBarLabelStyle: { fontSize: 10.5, fontFamily: FONTS.semibold },
+          tabBarActiveTintColor: palette.primary,
+          tabBarInactiveTintColor: palette.textMuted,
         }}
       >
         {/* في حالة العربي يتم تعكيس ترتيب العناصر مصفوفياً ليصبح Home أقصى اليمين فورا */}
