@@ -31,6 +31,7 @@ import { InstallPrompt } from '@/components/InstallPrompt';
 import { CivicGuardProvider } from '@/lib/civicguard-store';
 import { LanguageProvider } from '@/lib/LanguageContext';
 import { ThemeProvider, useAppTheme } from '@/lib/ThemeContext';
+import { BRAND, LIGHT_PALETTE } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 
 function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -203,8 +204,8 @@ export default function RootLayout() {
 
   if ((!loaded && !error) || isAuthLoading || hasSeenOnboarding === null) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FB' }}>
-        <ActivityIndicator size="large" color="#3478F6" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: LIGHT_PALETTE.background }}>
+        <ActivityIndicator size="large" color={BRAND.blue} />
       </View>
     );
   }

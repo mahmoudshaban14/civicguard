@@ -68,7 +68,10 @@ export default function IssuesMapScreen() {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: palette.background, paddingBottom: 88 }}
+      edges={['top']}
+    >
       <View style={{ paddingHorizontal: 20 }}>
         <AppHeader title={t.title} eyebrow={t.eyebrow} />
       </View>
@@ -118,6 +121,7 @@ export default function IssuesMapScreen() {
           {
             marginHorizontal: 20,
             flex: 1,
+            minHeight: 300,
             overflow: 'hidden',
             borderRadius: RADII.card,
             borderWidth: 1,
@@ -132,7 +136,7 @@ export default function IssuesMapScreen() {
           markers={markers}
           showsUserLocation
           loadingEnabled
-          style={{ flex: 1 }}
+          style={{ flex: 1, width: '100%', height: '100%' }}
         />
       </View>
 
@@ -143,7 +147,8 @@ export default function IssuesMapScreen() {
             borderWidth: 1,
             borderColor: palette.border,
             marginHorizontal: 20,
-            marginVertical: 12,
+            marginTop: 12,
+            marginBottom: 4,
             flexDirection: isRTL ? 'row-reverse' : 'row',
             alignItems: 'center',
             justifyContent: 'center',
@@ -161,16 +166,16 @@ export default function IssuesMapScreen() {
         </Text>
       </View>
 
-      <BottomSheet
-        isOpen={Boolean(selected)}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
-      >
-        <BottomSheet.Portal>
-          <BottomSheet.Overlay />
-          <BottomSheet.Content>
-            {selected ? (
+      {selected ? (
+        <BottomSheet
+          isOpen
+          onOpenChange={(open) => {
+            if (!open) setSelected(null);
+          }}
+        >
+          <BottomSheet.Portal>
+            <BottomSheet.Overlay />
+            <BottomSheet.Content>
               <View style={{ gap: 14, paddingHorizontal: 4, paddingBottom: 14 }}>
                 <View
                   style={{
@@ -230,10 +235,10 @@ export default function IssuesMapScreen() {
                   isRTL={isRTL}
                 />
               </View>
-            ) : null}
-          </BottomSheet.Content>
-        </BottomSheet.Portal>
-      </BottomSheet>
+            </BottomSheet.Content>
+          </BottomSheet.Portal>
+        </BottomSheet>
+      ) : null}
     </SafeAreaView>
   );
 }

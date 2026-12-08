@@ -41,11 +41,29 @@ function detectImageType(uri: string): { ext: 'jpg' | 'png' | 'webp'; contentTyp
   return { ext: 'jpg', contentType: 'image/jpeg' };
 }
 
+function blobToArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return blob.arrayBuffer();
+  }
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to read image buffer'));
+      }
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('FileReader error'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 /** Uploads a local image through a backend-signed URL and returns its storage path. */
 export async function uploadReportImage(imageUri: string, token: string): Promise<string> {
   const res = await fetch(imageUri);
   const blob = await res.blob();
-  const bytes = await blob.arrayBuffer();
+  const bytes = await blobToArrayBuffer(blob);
 
   let contentType: 'image/jpeg' | 'image/png' | 'image/webp' = 'image/jpeg';
   if (blob.type === 'image/png') {

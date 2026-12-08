@@ -8,11 +8,12 @@ import {
   View,
 } from 'react-native';
 import { Globe } from 'lucide-react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { SafeAreaView } from '@/components/ui/primitives/SafeAreaView';
-import { BrandMark } from '@/components/civic/BrandMark';
+import { LotusDivider } from '@/components/civic/BrandMark';
 import { useAppTheme } from '@/lib/ThemeContext';
-import { FONTS, RADII, createShadow } from '@/lib/theme';
+import { BRAND, FONTS, RADII, createShadow } from '@/lib/theme';
 
 interface AuthShellProps {
   title: string;
@@ -24,8 +25,41 @@ interface AuthShellProps {
   footerText?: string;
 }
 
+function CGLogoMark({ size = 56, isDark = false }: { size?: number; isDark?: boolean }) {
+  // In dark mode, brighten the navy C so it stands out cleanly against the dark navy card
+  const navyC = isDark ? '#93C5FD' : '#0F2544';
+  const blueG = '#186CB5';
+  const cyanAccent = '#2CA6EB';
+
+  return (
+    <Svg width={size * 1.25} height={size} viewBox="0 0 150 120" fill="none">
+      {/* Left interlocking 'C' */}
+      <Path
+        d="M 67 27 A 34 34 0 1 0 83 78"
+        stroke={navyC}
+        strokeWidth={14}
+        strokeLinecap="butt"
+      />
+      {/* White/card gap cutout effect via layered strokes for interlocking G */}
+      <Path
+        d="M 88 26 A 34 34 0 1 0 120 64 H 86"
+        stroke={blueG}
+        strokeWidth={14}
+        strokeLinecap="butt"
+      />
+      {/* Top-right sky-blue segment of 'G' */}
+      <Path
+        d="M 88 26 A 34 34 0 0 1 113 37"
+        stroke={cyanAccent}
+        strokeWidth={14}
+        strokeLinecap="butt"
+      />
+    </Svg>
+  );
+}
+
 /**
- * Matches `.auth-page` and `.auth-card` from admin-dashboard/src/App.css.
+ * Auth shell styled with Warm Papyrus Cream, Royal Navy, and Egyptian Gold Lotus.
  */
 export function AuthShell({
   title,
@@ -42,7 +76,7 @@ export function AuthShell({
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top', 'bottom']}>
-      {/* Subtle ambient background accents matching .auth-page radial gradients */}
+      {/* Subtle warm gold & navy ambient glows */}
       <View
         pointerEvents="none"
         style={{
@@ -52,7 +86,7 @@ export function AuthShell({
           width: 260,
           height: 260,
           borderRadius: 130,
-          backgroundColor: isDark ? 'rgba(52, 120, 246, 0.12)' : 'rgba(220, 233, 255, 0.75)',
+          backgroundColor: isDark ? 'rgba(198, 155, 58, 0.12)' : 'rgba(198, 155, 58, 0.14)',
         }}
       />
       <View
@@ -64,7 +98,7 @@ export function AuthShell({
           width: 240,
           height: 240,
           borderRadius: 120,
-          backgroundColor: isDark ? 'rgba(32, 168, 137, 0.10)' : 'rgba(217, 245, 237, 0.7)',
+          backgroundColor: isDark ? 'rgba(30, 127, 107, 0.10)' : 'rgba(19, 41, 68, 0.07)',
         }}
       />
 
@@ -84,7 +118,7 @@ export function AuthShell({
           showsVerticalScrollIndicator={false}
         >
           <View style={{ width: '100%', maxWidth, alignSelf: 'center' }}>
-            {/* Top Utility Row: Language Toggle */}
+            {/* Top Utility Row: Portal Label + Language Toggle */}
             <View
               style={{
                 marginBottom: 14,
@@ -98,7 +132,7 @@ export function AuthShell({
                   fontSize: 11,
                   fontFamily: FONTS.extrabold,
                   letterSpacing: isRTL ? 0 : 1.4,
-                  color: palette.primary,
+                  color: BRAND.goldDeep,
                   textTransform: isRTL ? 'none' : 'uppercase',
                 }}
               >
@@ -123,7 +157,7 @@ export function AuthShell({
                   createShadow('card', palette.shadowColor),
                 ]}
               >
-                <Globe size={14} color={palette.primary} />
+                <Globe size={14} color={BRAND.gold} />
                 <Text
                   style={{
                     color: palette.heading,
@@ -145,12 +179,14 @@ export function AuthShell({
                   padding: 26,
                   borderWidth: 1,
                   borderColor: palette.border,
+                  borderTopWidth: 3,
+                  borderTopColor: BRAND.gold,
                 },
                 createShadow('auth', palette.shadowColor),
               ]}
             >
-              <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', marginBottom: 18 }}>
-                <BrandMark size={44} />
+              <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', marginBottom: 14 }}>
+                <CGLogoMark size={52} isDark={isDark} />
               </View>
 
               <Text
@@ -180,20 +216,23 @@ export function AuthShell({
 
               {children}
 
-              <Text
-                style={{
-                  marginTop: 20,
-                  color: palette.textMuted,
-                  fontSize: 11,
-                  fontFamily: FONTS.medium,
-                  textAlign: 'center',
-                }}
-              >
-                {footerText ??
-                  (isRTL
-                    ? 'منظومة CivicGuard لإدارة البلاغات والخدمات البلدية'
-                    : 'CivicGuard Municipal Reporting & Citizen Services')}
-              </Text>
+              <View style={{ marginTop: 18 }}>
+                <LotusDivider color={BRAND.gold} />
+                <Text
+                  style={{
+                    marginTop: 6,
+                    color: palette.textMuted,
+                    fontSize: 11,
+                    fontFamily: FONTS.medium,
+                    textAlign: 'center',
+                  }}
+                >
+                  {footerText ??
+                    (isRTL
+                      ? 'منظومة CivicGuard لإدارة البلاغات والخدمات البلدية'
+                      : 'CivicGuard Municipal Reporting & Citizen Services')}
+                </Text>
+              </View>
             </View>
           </View>
         </ScrollView>

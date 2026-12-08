@@ -10,7 +10,7 @@ import {
 import { useAppTheme } from '@/lib/ThemeContext';
 import { FONTS, RADII, createShadow } from '@/lib/theme';
 
-type ButtonVariant = 'primary' | 'navy' | 'secondary' | 'ghost' | 'danger';
+type ButtonVariant = 'primary' | 'navy' | 'gold' | 'secondary' | 'ghost' | 'danger';
 
 interface CivicButtonProps {
   label: string;
@@ -40,6 +40,13 @@ export function CivicButton({
 
   const variantStyle = (() => {
     switch (variant) {
+      case 'gold':
+        return {
+          bg: palette.gold,
+          border: palette.gold,
+          text: '#FFFFFF',
+          shadow: createShadow('button', palette.gold),
+        };
       case 'navy':
         return {
           bg: palette.navy,

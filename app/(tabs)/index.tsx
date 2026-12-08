@@ -123,13 +123,14 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Dashboard Welcome Hero Banner */}
+        {/* Dashboard Welcome Hero Banner with Pyramids */}
         <CivicHeroBanner
           eyebrow={t.heroEyebrow}
           title={t.heroTitle}
           subtitle={t.heroDesc}
+          withPyramids
           isRTL={isRTL}
-          icon={<ShieldCheck size={28} color="#FFFFFF" strokeWidth={1.8} />}
+          icon={<ShieldCheck size={28} color={BRAND.goldLight} strokeWidth={1.8} />}
           style={{ marginBottom: 16 }}
         >
           <View style={{ flexDirection: t.flexDirection, gap: 10 }}>
@@ -181,8 +182,8 @@ export default function HomeScreen() {
 
         {/* Dashboard KPI Stat Cards Grid */}
         <View style={{ flexDirection: t.flexDirection, gap: 10, marginBottom: 12 }}>
-          <StatCard label={t.statsTotal} value={totalReports} accentColor={palette.primary} isRTL={isRTL} />
-          <StatCard label={t.statsInProgress} value={inProgressReports} accentColor={BRAND.warning} isRTL={isRTL} />
+          <StatCard label={t.statsTotal} value={totalReports} accentColor={BRAND.navy} isRTL={isRTL} />
+          <StatCard label={t.statsInProgress} value={inProgressReports} accentColor={BRAND.gold} isRTL={isRTL} />
           <StatCard label={t.statsResolved} value={resolvedReports} accentColor={BRAND.teal} isRTL={isRTL} />
         </View>
 

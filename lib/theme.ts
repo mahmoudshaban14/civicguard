@@ -1,41 +1,44 @@
 import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 /**
- * CivicGuard Mobile Design System
+ * CivicGuard Egyptian Identity Design System
  *
- * Extracted exclusively from the official CivicGuard Admin Dashboard
- * (admin-dashboard/src/App.css, Settings.css, WorkOrders.css, index.css).
- *
- * Brand Identity:
- * - Navy (#17375F) + Command Gradient (#10243D -> #183957 / #17375F -> #28578C)
- * - Action Blue (#3478F6, hover #2366DF)
- * - Civic Teal (#20A889)
- * - Light canvas (#F5F7FB) / Crisp white cards (#FFFFFF) / Hairline border (#E8EDF4)
- * - Dark canvas (#0B1220) / Slate-navy cards (#111C2E) / Border (#29384D)
+ * Palette & Motifs:
+ * - Royal Midnight Navy (#132944 / #0D1E33)
+ * - Egyptian Papyrus Gold (#C69B3A / #D8B25E)
+ * - Warm Papyrus Cream (#FAF7F0) & Crisp Card White (#FFFFFF)
+ * - Warm Sandstone Border (#E8E0CF)
+ * - Nile Teal (#1E7F6B)
  */
 
 export const BRAND = {
-  navy: '#17375F',
-  navyDeep: '#10243D',
-  navyHeaderEnd: '#183957',
-  navyHeroEnd: '#28578C',
-  navyActive: '#2C4770',
-  navyDarkSidebarStart: '#0B1D33',
-  navyDarkSidebarEnd: '#102B49',
+  navy: '#132944',
+  navyDeep: '#0D1E33',
+  navyHeaderEnd: '#1B3A5E',
+  navyHeroEnd: '#1E416B',
+  navyActive: '#26476E',
+  sidebarMuted: '#9EB2CD',
 
-  blue: '#3478F6',
-  blueHover: '#2366DF',
-  blueAccentBorder: '#3282D8',
-  blueIcon: '#60A5FA',
-  blueEyebrow: '#A8CBFF',
+  gold: '#C69B3A',
+  goldLight: '#D8B25E',
+  goldDeep: '#A87F24',
+  goldBorder: '#E5D29F',
+  goldEyebrow: '#E8C97A',
 
-  teal: '#20A889',
-  tealBright: '#45D6A2',
+  // Compatibility aliases kept for existing references
+  blue: '#C69B3A',
+  blueHover: '#A87F24',
+  blueAccentBorder: '#C69B3A',
+  blueIcon: '#D8B25E',
+  blueEyebrow: '#E8C97A',
 
-  warning: '#F3A847',
-  danger: '#D9534F',
-  aiPurple: '#7C3AED',
-  aiPurpleDeep: '#5B3FC2',
+  teal: '#1E7F6B',
+  tealBright: '#34B89D',
+
+  warning: '#D97724',
+  danger: '#C9443A',
+  aiPurple: '#6D48C5',
+  aiPurpleDeep: '#53359E',
 } as const;
 
 export interface ThemePalette {
@@ -58,6 +61,10 @@ export interface ThemePalette {
   primarySoft: string;
   primarySoftBorder: string;
   primarySoftText: string;
+  gold: string;
+  goldSoft: string;
+  goldSoftBorder: string;
+  goldSoftText: string;
   navy: string;
   teal: string;
   tealSoft: string;
@@ -76,6 +83,10 @@ export interface ThemePalette {
   aiSoftText: string;
   tabBarBg: string;
   tabBarBorder: string;
+  navActiveBg: string;
+  navActiveBorder: string;
+  navActiveText: string;
+  navInactive: string;
   shadowColor: string;
   heroGradient: readonly [string, string];
   commandGradient: readonly [string, string];
@@ -83,88 +94,104 @@ export interface ThemePalette {
 
 export const LIGHT_PALETTE: ThemePalette = {
   mode: 'light',
-  background: '#F5F7FB',
+  background: '#FAF7F0',
   surface: '#FFFFFF',
   surfaceElevated: '#FFFFFF',
-  surfaceSubtle: '#F8FAFD',
-  inputBg: '#FBFCFE',
-  border: '#E8EDF4',
-  borderSubtle: '#EDF1F6',
-  inputBorder: '#DCE3ED',
-  text: '#182230',
-  heading: '#17375F',
-  textSecondary: '#526078',
-  textMuted: '#8490A3',
-  textLabel: '#35445A',
-  primary: '#3478F6',
-  primaryHover: '#2366DF',
-  primarySoft: '#EAF2FF',
-  primarySoftBorder: '#BFDBFE',
-  primarySoftText: '#2867D7',
-  navy: '#17375F',
-  teal: '#20A889',
-  tealSoft: '#E8F8F0',
-  tealSoftBorder: '#BFE6CC',
-  tealSoftText: '#1D7D4C',
-  warning: '#F3A847',
-  warningSoft: '#FFF3E0',
-  warningSoftBorder: '#F4D8A8',
-  warningSoftText: '#C06800',
-  danger: '#D9534F',
-  dangerSoft: '#FFF1F2',
-  dangerSoftBorder: '#FECACA',
-  dangerSoftText: '#B42318',
-  aiSoft: '#F0ECFF',
-  aiSoftBorder: '#D4C8FF',
-  aiSoftText: '#5B3FC2',
+  surfaceSubtle: '#F6F1E6',
+  inputBg: '#FDFBF7',
+  border: '#E8E0CF',
+  borderSubtle: '#F0E9DA',
+  inputBorder: '#DDD3BE',
+  text: '#1E293B',
+  heading: '#132944',
+  textSecondary: '#5B6472',
+  textMuted: '#858D99',
+  textLabel: '#334155',
+  primary: '#132944',
+  primaryHover: '#1B3A5E',
+  primarySoft: '#FBF5E6',
+  primarySoftBorder: '#E5D29F',
+  primarySoftText: '#8E6816',
+  gold: '#C69B3A',
+  goldSoft: '#FBF5E6',
+  goldSoftBorder: '#E5D29F',
+  goldSoftText: '#8E6816',
+  navy: '#132944',
+  teal: '#1E7F6B',
+  tealSoft: '#E8F5F1',
+  tealSoftBorder: '#B6DFD3',
+  tealSoftText: '#156151',
+  warning: '#D97724',
+  warningSoft: '#FDF2E4',
+  warningSoftBorder: '#F5D6B3',
+  warningSoftText: '#B85D14',
+  danger: '#C9443A',
+  dangerSoft: '#FCECEB',
+  dangerSoftBorder: '#F6C7C3',
+  dangerSoftText: '#B43228',
+  aiSoft: '#F2EEFC',
+  aiSoftBorder: '#D8CCF5',
+  aiSoftText: '#53359E',
   tabBarBg: '#FFFFFF',
-  tabBarBorder: '#E8EDF4',
-  shadowColor: '#182C4B',
-  heroGradient: ['#17375F', '#28578C'],
-  commandGradient: ['#10243D', '#183957'],
+  tabBarBorder: '#E8E0CF',
+  navActiveBg: '#FBF5E6',
+  navActiveBorder: '#E5D29F',
+  navActiveText: '#132944',
+  navInactive: '#858D99',
+  shadowColor: '#132944',
+  heroGradient: ['#132944', '#1E416B'],
+  commandGradient: ['#0D1E33', '#132944'],
 };
 
 export const DARK_PALETTE: ThemePalette = {
   mode: 'dark',
-  background: '#0B1220',
-  surface: '#111C2E',
-  surfaceElevated: '#17263B',
-  surfaceSubtle: '#17263B',
-  inputBg: '#0D1829',
-  border: '#29384D',
-  borderSubtle: '#29384D',
-  inputBorder: '#34465E',
-  text: '#E5EDF7',
-  heading: '#F1F5FB',
-  textSecondary: '#A8B7CA',
-  textMuted: '#9AABC0',
-  textLabel: '#D2DDEC',
-  primary: '#3478F6',
-  primaryHover: '#5795FF',
-  primarySoft: '#18365B',
-  primarySoftBorder: '#315B8B',
-  primarySoftText: '#9DC7FF',
-  navy: '#17375F',
-  teal: '#20A889',
-  tealSoft: '#11332B',
-  tealSoftBorder: '#1F5C4D',
-  tealSoftText: '#5EEAD4',
-  warning: '#F3A847',
-  warningSoft: '#2E2212',
-  warningSoftBorder: '#6B4B1F',
-  warningSoftText: '#FCD34D',
+  background: '#0B1524',
+  surface: '#122136',
+  surfaceElevated: '#182B45',
+  surfaceSubtle: '#162840',
+  inputBg: '#0E1B2D',
+  border: '#273C59',
+  borderSubtle: '#21344E',
+  inputBorder: '#334C6E',
+  text: '#F3EFE6',
+  heading: '#FAF7F0',
+  textSecondary: '#B8C2D0',
+  textMuted: '#8D9BAE',
+  textLabel: '#DCE3EC',
+  primary: '#C69B3A',
+  primaryHover: '#D8B25E',
+  primarySoft: '#262015',
+  primarySoftBorder: '#5C481E',
+  primarySoftText: '#E2BD6B',
+  gold: '#D4A94B',
+  goldSoft: '#262015',
+  goldSoftBorder: '#5C481E',
+  goldSoftText: '#E2BD6B',
+  navy: '#132944',
+  teal: '#299D85',
+  tealSoft: '#102F2A',
+  tealSoftBorder: '#1D594E',
+  tealSoftText: '#6EE7CE',
+  warning: '#E58E3C',
+  warningSoft: '#2D2012',
+  warningSoftBorder: '#6B481F',
+  warningSoftText: '#FDBA74',
   danger: '#D9534F',
-  dangerSoft: '#32181E',
-  dangerSoftBorder: '#7F1D1D',
+  dangerSoft: '#32181B',
+  dangerSoftBorder: '#7A282B',
   dangerSoftText: '#FCA5A5',
-  aiSoft: '#221B3D',
-  aiSoftBorder: '#4C3B8B',
+  aiSoft: '#211B3A',
+  aiSoftBorder: '#4B3B85',
   aiSoftText: '#C4B5FD',
-  tabBarBg: '#111C2E',
-  tabBarBorder: '#29384D',
+  tabBarBg: '#122136',
+  tabBarBorder: '#273C59',
+  navActiveBg: '#262015',
+  navActiveBorder: '#5C481E',
+  navActiveText: '#E2BD6B',
+  navInactive: '#8D9BAE',
   shadowColor: '#000000',
-  heroGradient: ['#0B1D33', '#17375F'],
-  commandGradient: ['#0B1D33', '#102B49'],
+  heroGradient: ['#0B1524', '#132944'],
+  commandGradient: ['#09121F', '#122136'],
 };
 
 export const FONTS = {
@@ -247,15 +274,15 @@ export const TYPE_SCALE: Record<string, TextStyle> = {
 
 export function createShadow(
   elevation: 'none' | 'card' | 'elevated' | 'auth' | 'button',
-  shadowColor = '#182C4B',
+  shadowColor = '#132944',
 ): ViewStyle {
   if (elevation === 'none') return {};
   if (Platform.OS === 'web') {
     const webShadows = {
-      card: '0 3px 12px rgba(30, 55, 90, 0.04)',
-      elevated: '0 10px 25px rgba(30, 55, 90, 0.08)',
-      auth: '0 24px 60px rgba(24, 44, 75, 0.10)',
-      button: '0 4px 14px rgba(52, 120, 246, 0.25)',
+      card: '0 3px 12px rgba(19, 41, 68, 0.045)',
+      elevated: '0 10px 26px rgba(19, 41, 68, 0.09)',
+      auth: '0 24px 60px rgba(19, 41, 68, 0.11)',
+      button: '0 4px 14px rgba(19, 41, 68, 0.22)',
     };
     return { boxShadow: webShadows[elevation] };
   }
@@ -263,7 +290,7 @@ export function createShadow(
     card: { shadowColor, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 2 },
     elevated: { shadowColor, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.1, shadowRadius: 16, elevation: 4 },
     auth: { shadowColor, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.1, shadowRadius: 24, elevation: 6 },
-    button: { shadowColor: '#3478F6', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.25, shadowRadius: 10, elevation: 4 },
+    button: { shadowColor: '#132944', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.22, shadowRadius: 10, elevation: 4 },
   };
   return nativeMap[elevation];
 }
@@ -278,92 +305,89 @@ export interface BadgeColors {
   borderDark: string;
 }
 
-/**
- * Exact badge color mappings extracted from admin-dashboard/src/App.css (.status-badge.* & .severity-*)
- */
 export const STATUS_BADGE_MAP: Record<string, BadgeColors> = {
   Reported: {
-    bg: '#EEF2FB',
-    text: '#3977E8',
-    border: '#D7E3FC',
-    dot: '#3478F6',
-    bgDark: '#18365B',
-    textDark: '#9DC7FF',
-    borderDark: '#315B8B',
+    bg: '#EEF2FA',
+    text: '#2B5B9E',
+    border: '#D3DFF4',
+    dot: '#3B71CA',
+    bgDark: '#182C4A',
+    textDark: '#9DC4FA',
+    borderDark: '#2E4C7A',
   },
   Assigned: {
-    bg: '#E8F4FB',
-    text: '#0369A1',
-    border: '#BAE6FD',
-    dot: '#0284C7',
-    bgDark: '#13324A',
+    bg: '#E8F4F8',
+    text: '#0E6B8A',
+    border: '#BEE3EE',
+    dot: '#178CB0',
+    bgDark: '#132F3D',
     textDark: '#7DD3FC',
-    borderDark: '#1E4E70',
+    borderDark: '#1E4C63',
   },
   'In Progress': {
-    bg: '#FFF8E0',
-    text: '#9A6800',
-    border: '#FDE68A',
-    dot: '#F3A847',
-    bgDark: '#2E2412',
-    textDark: '#FCD34D',
-    borderDark: '#6B4F1D',
+    bg: '#FBF3DC',
+    text: '#9A6B16',
+    border: '#EFE0B1',
+    dot: '#C69B3A',
+    bgDark: '#2B2212',
+    textDark: '#E2BD6B',
+    borderDark: '#5C481E',
   },
   Resolved: {
-    bg: '#E8F8F0',
-    text: '#1D7D4C',
-    border: '#BFE6CC',
-    dot: '#20A889',
-    bgDark: '#11332B',
-    textDark: '#5EEAD4',
-    borderDark: '#1F5C4D',
+    bg: '#E8F5F1',
+    text: '#156151',
+    border: '#B6DFD3',
+    dot: '#1E7F6B',
+    bgDark: '#102F2A',
+    textDark: '#6EE7CE',
+    borderDark: '#1D594E',
   },
 };
 
 export const SEVERITY_BADGE_MAP: Record<string, BadgeColors> = {
   Critical: {
-    bg: '#FDECEA',
-    text: '#C0392B',
-    border: '#FECACA',
-    dot: '#D9534F',
-    bgDark: '#32181E',
+    bg: '#FCECEB',
+    text: '#B43228',
+    border: '#F6C7C3',
+    dot: '#C9443A',
+    bgDark: '#32181B',
     textDark: '#FCA5A5',
-    borderDark: '#7F1D1D',
+    borderDark: '#7A282B',
   },
   High: {
-    bg: '#FFF3E0',
-    text: '#D46A00',
-    border: '#FED7AA',
-    dot: '#F3A847',
-    bgDark: '#2E2012',
+    bg: '#FDF2E4',
+    text: '#B85D14',
+    border: '#F5D6B3',
+    dot: '#D97724',
+    bgDark: '#2D2012',
     textDark: '#FDBA74',
-    borderDark: '#7C4A19',
+    borderDark: '#6B481F',
   },
   Medium: {
-    bg: '#FFFBE0',
-    text: '#B08800',
-    border: '#FDE68A',
-    dot: '#EAB308',
-    bgDark: '#2C2712',
-    textDark: '#FDE047',
-    borderDark: '#6B5C1B',
+    bg: '#FBF5DC',
+    text: '#946E14',
+    border: '#EDE0AA',
+    dot: '#C69B3A',
+    bgDark: '#2B2212',
+    textDark: '#E2BD6B',
+    borderDark: '#5C481E',
   },
   Low: {
-    bg: '#E8F8F0',
-    text: '#1D7D4C',
-    border: '#BFE6CC',
-    dot: '#20A889',
-    bgDark: '#11332B',
-    textDark: '#5EEAD4',
-    borderDark: '#1F5C4D',
+    bg: '#E8F5F1',
+    text: '#156151',
+    border: '#B6DFD3',
+    dot: '#1E7F6B',
+    bgDark: '#102F2A',
+    textDark: '#6EE7CE',
+    borderDark: '#1D594E',
   },
   'Requires Review': {
-    bg: '#F0F4F8',
-    text: '#7A90A8',
-    border: '#DCE3ED',
-    dot: '#8490A3',
-    bgDark: '#1E293B',
-    textDark: '#9AABC0',
-    borderDark: '#334155',
+    bg: '#F3EFE6',
+    text: '#6E6656',
+    border: '#DDD3BE',
+    dot: '#858D99',
+    bgDark: '#1C283B',
+    textDark: '#B8C2D0',
+    borderDark: '#334C6E',
   },
 };

@@ -42,32 +42,32 @@
 @layer theme {
   :root {
     @variant light {
-      --background: #F5F7FB;
-      --foreground: #182230;
+      --background: #FAF7F0;
+      --foreground: #1E293B;
       --surface: #FFFFFF;
-      --default: #E8EDF4;
-      --accent: #3478F6;
+      --default: #F6F1E6;
+      --accent: #C69B3A;
       --accent-foreground: #FFFFFF;
-      --focus: #3478F6;
-      --border: #E8EDF4;
-      --muted: #8490A3;
-      --success: #20A889;
-      --warning: #F3A847;
-      --danger: #D9534F;
+      --focus: #C69B3A;
+      --border: #E8E0CF;
+      --muted: #858D99;
+      --success: #1E7F6B;
+      --warning: #D97724;
+      --danger: #C9443A;
     }
 
     @variant dark {
-      --background: #0B1220;
-      --foreground: #E5EDF7;
-      --surface: #111C2E;
-      --default: #17263B;
-      --accent: #3478F6;
+      --background: #0B1524;
+      --foreground: #F3EFE6;
+      --surface: #122136;
+      --default: #162840;
+      --accent: #C69B3A;
       --accent-foreground: #FFFFFF;
-      --focus: #5795FF;
-      --border: #29384D;
-      --muted: #9AABC0;
-      --success: #20A889;
-      --warning: #F3A847;
+      --focus: #D8B25E;
+      --border: #273C59;
+      --muted: #8D9BAE;
+      --success: #299D85;
+      --warning: #E58E3C;
       --danger: #D9534F;
     }
   }
@@ -75,11 +75,11 @@
 
 
 @theme {
-  --color-civic: #3478F6;
-  --color-civic-deep: #17375F;
-  --color-civic-mint: #EAF2FF;
-  --color-civic-lime: #20A889;
-  --color-civic-orange: #F3A847;
+  --color-civic: #C69B3A;
+  --color-civic-deep: #132944;
+  --color-civic-mint: #FBF5E6;
+  --color-civic-lime: #1E7F6B;
+  --color-civic-orange: #D97724;
 }
 
 @source './node_modules/heroui-native/lib';

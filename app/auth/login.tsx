@@ -40,6 +40,7 @@ export default function LoginScreen() {
       identifierRequired: 'تحتاج لإدخال الرقم القومي أو رقم الموبايل',
       passwordRequired: 'تحتاج لإدخال كلمة المرور',
       alertErrorMessage: 'بيانات الدخول غير صحيحة. يرجى التأكد من البيانات والمحاولة مجدداً.',
+      serverErrorMessage: 'تعذّر الاتصال بالسيرفر. تأكد من تشغيل الباك إند والمحاولة مجدداً.',
     },
     en: {
       title: 'Log In',
@@ -54,6 +55,7 @@ export default function LoginScreen() {
       identifierRequired: 'Please enter your National ID or Phone number',
       passwordRequired: 'Please enter your password',
       alertErrorMessage: 'Invalid credentials. Please check your data and try again.',
+      serverErrorMessage: 'Unable to reach the server. Please make sure the backend is running.',
     },
   }[lang];
 
@@ -105,10 +107,15 @@ export default function LoginScreen() {
 
       // Successful login; Supabase persists the session in AsyncStorage.
       router.replace('/(tabs)');
-    } catch {
-      // Keep the same user-facing message for unknown identifiers and bad
-      // passwords to avoid account enumeration.
-      setGeneralError(t.alertErrorMessage);
+    } catch (err: unknown) {
+      const status = (err as { status?: number } | null)?.status;
+      if (typeof status !== 'number' || status >= 500) {
+        setGeneralError(t.serverErrorMessage);
+      } else {
+        // Keep the same user-facing message for unknown identifiers and bad
+        // passwords to avoid account enumeration.
+        setGeneralError(t.alertErrorMessage);
+      }
     } finally {
       setLoading(false);
     }

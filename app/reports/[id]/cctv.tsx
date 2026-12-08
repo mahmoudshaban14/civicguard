@@ -140,7 +140,7 @@ export default function CCTVScreen() {
       >
         <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
           <Camera size={48} color="#4A6B94" />
-          <Text style={{ marginTop: 10, fontSize: 11.5, fontFamily: FONTS.semibold, color: '#9EB2CD' }}>
+          <Text style={{ marginTop: 10, fontSize: 11.5, fontFamily: FONTS.semibold, color: BRAND.sidebarMuted }}>
             CAM-001 · MOCK STREET FEED
           </Text>
         </View>
