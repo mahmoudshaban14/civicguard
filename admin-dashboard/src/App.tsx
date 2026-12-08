@@ -47,12 +47,23 @@ import Settings from './Settings'
 import UsersPermissions from './UsersPermissions'
 import './egyptian-theme.css'
 import { getTranslation, translateStatus, translateCategory, translateSeverity, translateDepartment, type Language } from './i18n'
+import {
+  canAccessUsersPermissions,
+  filterReportsForStaffRole,
+  getRoleDisplayLabel,
+  isStaffRole,
+  normalizeRole,
+} from './lib/roles'
 
 type Profile = {
   id: string
   role: string
   full_name?: string | null
   display_name?: string | null
+  department_id?: string | null
+  department?: string | null
+  is_active?: boolean | null
+  email?: string | null
 }
 
 type Report = {
@@ -64,6 +75,7 @@ type Report = {
   status: string
   severity?: string | null
   department?: string | null
+  assigned_department_id?: string | null
   description?: string | null
   latitude?: number | null
   longitude?: number | null
@@ -104,6 +116,7 @@ function App() {
   const [checkingSession, setCheckingSession] = useState(true)
   const [checkingProfile, setCheckingProfile] = useState(false)
   const [reports, setReports] = useState<Report[]>([])
+  const [assignedReportIds, setAssignedReportIds] = useState<Set<string>>(() => new Set())
 
   type TrendPeriod = '7d' | '30d' | '3m' | '6m' | '12m'
   const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>('6m')
@@ -117,7 +130,11 @@ function App() {
   const [notificationFilter, setNotificationFilter] = useState<'all' | 'unread' | 'read'>('all')
   const [selectedReportIds, setSelectedReportIds] = useState<Set<string>>(() => new Set())
   type ActivePage = 'overview' | 'reports' | 'gis' | 'notifications' | 'users' | 'workorders' | 'settings'
-  const [activePage, setActivePage] = useState<ActivePage>('gis')
+  const [rawActivePage, setActivePage] = useState<ActivePage>('gis')
+  const activePage: ActivePage =
+    rawActivePage === 'users' && profile && !canAccessUsersPermissions(profile.role)
+      ? 'gis'
+      : rawActivePage
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [notificationsLoading, setNotificationsLoading] = useState(false)
@@ -125,9 +142,15 @@ function App() {
   const [notificationDropdownOpen, setNotificationDropdownOpen] = useState(false)
 
   function navigateToPage(page: ActivePage) {
+    if (page === 'users' && !canAccessUsersPermissions(profile?.role)) {
+      setActivePage('gis')
+      setNotificationDropdownOpen(false)
+      return
+    }
     setActivePage(page)
     setNotificationDropdownOpen(false)
   }
+
 
   // Initialize and synchronize civicguard-theme (light / dark / system)
   useEffect(() => {
@@ -201,11 +224,11 @@ function App() {
     }
   }, [])
 
-  // Read the signed-in user's role from the profiles table.
+  // Read and verify the signed-in staff user's profile and role.
   useEffect(() => {
     let mounted = true
 
-    async function checkAdminRole() {
+    async function checkStaffRole() {
       if (!user) {
         setProfile(null)
         setCheckingProfile(false)
@@ -215,47 +238,112 @@ function App() {
       setCheckingProfile(true)
       setError('')
 
-      const { data, error: profileError } = await supabase
+      const fullCols = 'id, role, full_name, display_name, department_id, is_active, email'
+      const fallbackCols = 'id, role, full_name, display_name, department_id, email'
+
+      let profileRes = await supabase
         .from('profiles')
-        .select('id, role, full_name, display_name')
+        .select(fullCols)
         .eq('id', user.id)
         .maybeSingle()
 
+      if (profileRes.error && /is_active/i.test(profileRes.error.message || '')) {
+        profileRes = (await supabase
+          .from('profiles')
+          .select(fallbackCols)
+          .eq('id', user.id)
+          .maybeSingle()) as typeof profileRes
+      }
+
       if (!mounted) return
 
-      if (profileError) {
+      if (profileRes.error) {
         setProfile(null)
         setError(
-          `Could not verify your account role: ${profileError.message}`,
+          `Could not verify your account role: ${profileRes.error.message}`,
         )
         setCheckingProfile(false)
         return
       }
 
-      const currentProfile = data as Profile | null
+      const rawProfile = profileRes.data as Profile | null
+      const normalizedRole = normalizeRole(rawProfile?.role)
 
-      if (!currentProfile || currentProfile.role !== 'admin') {
+      if (!rawProfile || !isStaffRole(normalizedRole)) {
         setProfile(null)
-        setError('Access denied. This account is not an administrator.')
+        setError(
+          language === 'ar'
+            ? 'تم رفض الوصول. هذا الحساب غير مصرح له بدخول بوابة الموظفين والإدارة.'
+            : 'Access denied. This portal is restricted to authorized CivicGuard staff accounts.',
+        )
         setCheckingProfile(false)
         await supabase.auth.signOut()
         return
       }
 
-      setProfile(currentProfile)
+      if (rawProfile.is_active === false) {
+        setProfile(null)
+        setError(
+          language === 'ar'
+            ? 'حسابك موقوف حاليًا. يرجى التواصل مع مدير النظام.'
+            : 'Your account is currently inactive. Please contact an administrator.',
+        )
+        setCheckingProfile(false)
+        await supabase.auth.signOut()
+        return
+      }
+
+      let departmentName: string | null = null
+      if (rawProfile.department_id) {
+        const { data: deptRow } = await supabase
+          .from('departments')
+          .select('name')
+          .eq('id', rawProfile.department_id)
+          .maybeSingle()
+        if (deptRow && typeof deptRow.name === 'string') {
+          departmentName = deptRow.name
+        }
+      }
+
+      if (!mounted) return
+
+      setProfile({
+        ...rawProfile,
+        role: normalizedRole,
+        department: departmentName,
+      })
       setCheckingProfile(false)
     }
 
-    void checkAdminRole()
+    void checkStaffRole()
 
     return () => {
       mounted = false
     }
-  }, [user])
+  }, [user, language])
 
-  // Load reports from the Node.js API once admin role is confirmed
+  async function fetchEmployeeAssignedReportIds(token: string): Promise<Set<string>> {
+    const collected = new Set<string>()
+    let offset = 0
+    const pageLimit = 100
+    for (let page = 0; page < 5; page += 1) {
+      const woRes = await adminApiClient<{ work_orders: Array<{ report_id: string }> }>(
+        `/v1/work-orders?limit=${pageLimit}&offset=${offset}`,
+        { token },
+      )
+      const rows = woRes.work_orders ?? []
+      rows.forEach((wo) => {
+        if (wo.report_id) collected.add(wo.report_id)
+      })
+      if (rows.length < pageLimit) break
+      offset += pageLimit
+    }
+    return collected
+  }
+
+  // Load reports from the Node.js API once staff role is verified
   async function loadReportsFromApi() {
-    if (!user || profile?.role !== 'admin') return
+    if (!user || !isStaffRole(profile?.role)) return
 
     const { data: sessionData } = await supabase.auth.getSession()
     setReportsLoading(true)
@@ -265,13 +353,16 @@ function App() {
       const token = sessionData.session?.access_token
       if (!token) throw new Error('No valid session token found')
 
-      const res = await adminApiClient<{ reports: Report[] }>(
-        '/v1/authority/reports?limit=1000',
-        { token },
-      )
-      setReports(res.reports ?? [])
+      const role = normalizeRole(profile?.role)
+      const [reportsRes, assignedIds] = await Promise.all([
+        adminApiClient<{ reports: Report[] }>('/v1/authority/reports?limit=1000', { token }),
+        role === 'employee' ? fetchEmployeeAssignedReportIds(token) : Promise.resolve(new Set<string>()),
+      ])
+      setReports(reportsRes.reports ?? [])
+      setAssignedReportIds(assignedIds)
     } catch (err) {
       setReports([])
+      setAssignedReportIds(new Set())
       setReportsError(
         `Reports could not be loaded: ${(err as Error).message}`,
       )
@@ -281,7 +372,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!user || profile?.role !== 'admin') return
+    if (!user || !isStaffRole(profile?.role)) return
 
     let cancelled = false
     const fetchInitialReports = async () => {
@@ -292,14 +383,19 @@ function App() {
       try {
         const token = sessionData.session?.access_token
         if (!token) throw new Error('No valid session token found')
-        const res = await adminApiClient<{ reports: Report[] }>(
-          '/v1/authority/reports?limit=1000',
-          { token },
-        )
-        if (!cancelled) setReports(res.reports ?? [])
+        const role = normalizeRole(profile?.role)
+        const [reportsRes, assignedIds] = await Promise.all([
+          adminApiClient<{ reports: Report[] }>('/v1/authority/reports?limit=1000', { token }),
+          role === 'employee' ? fetchEmployeeAssignedReportIds(token) : Promise.resolve(new Set<string>()),
+        ])
+        if (!cancelled) {
+          setReports(reportsRes.reports ?? [])
+          setAssignedReportIds(assignedIds)
+        }
       } catch (err) {
         if (!cancelled) {
           setReports([])
+          setAssignedReportIds(new Set())
           setReportsError(
             `Reports could not be loaded: ${(err as Error).message}`,
           )
@@ -347,7 +443,7 @@ function App() {
   }, [user, profile])
 
   async function loadNotifications() {
-    if (!user || profile?.role !== 'admin') return
+    if (!user || !isStaffRole(profile?.role)) return
     const { data: sessionData } = await supabase.auth.getSession()
     setNotificationsLoading(true)
     setNotificationsError('')
@@ -406,7 +502,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!user || profile?.role !== 'admin') return
+    if (!user || !isStaffRole(profile?.role)) return
     let cancelled = false
     const fetchInitialNotifications = async () => {
       const { data: sessionData } = await supabase.auth.getSession()
@@ -448,7 +544,7 @@ function App() {
           token,
           body: JSON.stringify({
             status: nextStatus,
-            note: `Status updated to ${nextStatus} by administrator`,
+            note: `Status updated to ${nextStatus} via staff dashboard`,
           }),
         },
       )
@@ -520,7 +616,7 @@ function App() {
     )
   }
 
-  if (!user || profile?.role !== 'admin') {
+  if (!user || !isStaffRole(profile?.role)) {
     return (
       <main className="auth-page">
         <section className="auth-card">
@@ -1269,20 +1365,26 @@ function App() {
 
     printWindow.document.close()
   }
+  const scopedReports = filterReportsForStaffRole(reports, {
+    role: profile?.role,
+    departmentId: profile?.department_id,
+    assignedReportIds,
+  })
+
   const filteredReports =
     filter === 'all'
-      ? reports
-      : reports.filter((report) => report.status === filter)
+      ? scopedReports
+      : scopedReports.filter((report) => report.status === filter)
 
   const countStatus = (status: string) =>
-  reports.filter((report) => report.status === status).length
+    scopedReports.filter((report) => report.status === status).length
 
-const resolvedCount = countStatus('resolved')
+  const resolvedCount = countStatus('resolved')
 
-const resolvedRate =
-  reports.length === 0
-    ? 0
-    : Math.round((resolvedCount / reports.length) * 100)
+  const resolvedRate =
+    scopedReports.length === 0
+      ? 0
+      : Math.round((resolvedCount / scopedReports.length) * 100)
 
   const reportsSearchNormalized = reportsSearch.trim().toLowerCase()
   const displayedReports = filteredReports.filter((report) => {
@@ -1313,7 +1415,7 @@ const resolvedRate =
   )
 
   const departmentBreakdown = Object.entries(
-    reports.reduce<Record<string, { total: number; resolved: number }>>((acc, report) => {
+    scopedReports.reduce<Record<string, { total: number; resolved: number }>>((acc, report) => {
       const dept = report.department?.trim() || 'unassigned'
       if (!acc[dept]) acc[dept] = { total: 0, resolved: 0 }
       acc[dept].total += 1
@@ -1341,7 +1443,7 @@ const resolvedRate =
     return true
   })
   const statusChartData = Object.entries(
-    reports.reduce<Record<string, number>>((counts, report) => {
+    scopedReports.reduce<Record<string, number>>((counts, report) => {
       const status = report.status || 'unknown'
       counts[status] = (counts[status] || 0) + 1
       return counts
@@ -1353,7 +1455,7 @@ const resolvedRate =
   }))
 
   const categoryChartData = Object.entries(
-    reports.reduce<Record<string, number>>((counts, report) => {
+    scopedReports.reduce<Record<string, number>>((counts, report) => {
       const category = report.category?.trim() || 'uncategorized'
       counts[category] = (counts[category] || 0) + 1
       return counts
@@ -1380,7 +1482,7 @@ const resolvedRate =
         const date = new Date(now.getFullYear(), now.getMonth(), now.getDate())
         date.setDate(date.getDate() - (amount - 1 - index))
 
-        const count = reports.filter((report) => {
+        const count = scopedReports.filter((report) => {
           const created = new Date(report.created_at)
           return !Number.isNaN(created.getTime()) &&
             created.getFullYear() === date.getFullYear() &&
@@ -1404,7 +1506,7 @@ const resolvedRate =
       const year = date.getFullYear()
       const month = date.getMonth()
 
-      const count = reports.filter((report) => {
+      const count = scopedReports.filter((report) => {
         const created = new Date(report.created_at)
         return !Number.isNaN(created.getTime()) &&
           created.getFullYear() === year &&
@@ -1450,7 +1552,7 @@ const resolvedRate =
           </div>
           <div className="sidebar-brand-meta">
             <h2 className="sidebar-admin-name" title={adminDisplayName}>{adminDisplayName}</h2>
-            {profile?.role && <p>{getTranslation(language, 'administrator')}</p>}
+            {profile?.role && <p>{getRoleDisplayLabel(profile.role, language)}</p>}
           </div>
         </div>
 
@@ -1500,16 +1602,18 @@ const resolvedRate =
   >
     <BarChart3 size={18} strokeWidth={1.8} aria-hidden="true" /> {language === 'ar' ? 'مؤشرات أداء البلاغات' : 'Report Performance'}
   </a>
-  <a
-    href="#users"
-    className={`nav-link ${activePage === 'users' ? 'active' : ''}`}
-    onClick={(event) => {
-      event.preventDefault()
-      navigateToPage('users')
-    }}
-  >
-    <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" /> {language === 'ar' ? 'المستخدمون والصلاحيات' : 'Users & Permissions'}
-  </a>
+  {canAccessUsersPermissions(profile?.role) && (
+    <a
+      href="#users"
+      className={`nav-link ${activePage === 'users' ? 'active' : ''}`}
+      onClick={(event) => {
+        event.preventDefault()
+        navigateToPage('users')
+      }}
+    >
+      <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" /> {language === 'ar' ? 'المستخدمون والصلاحيات' : 'Users & Permissions'}
+    </a>
+  )}
   <a
     href="#notifications"
     className={`nav-link ${activePage === 'notifications' ? 'active' : ''}`}
@@ -1712,9 +1816,9 @@ const resolvedRate =
           <span className="cg-kpi-label">{getTranslation(language, 'totalReports')}</span>
           <span className="cg-kpi-icon" aria-hidden="true"><FileText size={17} /></span>
         </div>
-        <strong className="cg-kpi-value">{formatDashboardNumber(reports.length, language)}</strong>
+        <strong className="cg-kpi-value">{formatDashboardNumber(scopedReports.length, language)}</strong>
         <span className="cg-kpi-meta">
-          {language === 'ar' ? 'إجمالي البلاغات المسجلة' : 'Total recorded submissions'}
+          {language === 'ar' ? 'إجمالي البلاغات المتاحة لك' : 'Total accessible reports'}
         </span>
       </article>
 
@@ -1726,8 +1830,8 @@ const resolvedRate =
         <strong className="cg-kpi-value">{formatDashboardNumber(countStatus('under_review'), language)}</strong>
         <span className="cg-kpi-meta">
           {language === 'ar'
-            ? `${formatDashboardNumber(reports.length ? Math.round((countStatus('under_review') / reports.length) * 100) : 0, language)}٪ من الإجمالي`
-            : `${reports.length ? Math.round((countStatus('under_review') / reports.length) * 100) : 0}% of total queue`}
+            ? `${formatDashboardNumber(scopedReports.length ? Math.round((countStatus('under_review') / scopedReports.length) * 100) : 0, language)}% من الإجمالي`
+            : `${scopedReports.length ? Math.round((countStatus('under_review') / scopedReports.length) * 100) : 0}% of total queue`}
         </span>
       </article>
 
@@ -1739,8 +1843,8 @@ const resolvedRate =
         <strong className="cg-kpi-value">{formatDashboardNumber(countStatus('in_progress'), language)}</strong>
         <span className="cg-kpi-meta">
           {language === 'ar'
-            ? `${formatDashboardNumber(reports.length ? Math.round((countStatus('in_progress') / reports.length) * 100) : 0, language)}٪ قيد التنفيذ`
-            : `${reports.length ? Math.round((countStatus('in_progress') / reports.length) * 100) : 0}% active field work`}
+            ? `${formatDashboardNumber(scopedReports.length ? Math.round((countStatus('in_progress') / scopedReports.length) * 100) : 0, language)}% قيد التنفيذ`
+            : `${scopedReports.length ? Math.round((countStatus('in_progress') / scopedReports.length) * 100) : 0}% active field work`}
         </span>
       </article>
 
@@ -1768,7 +1872,7 @@ const resolvedRate =
           <div className="resolution-rate-fill" style={{ width: `${resolvedRate}%` }} />
         </div>
         <span className="cg-kpi-meta">
-          {formatDashboardNumber(resolvedCount, language)} / {formatDashboardNumber(reports.length, language)}
+          {formatDashboardNumber(resolvedCount, language)} / {formatDashboardNumber(scopedReports.length, language)}
         </span>
       </article>
     </section>
@@ -2004,7 +2108,7 @@ const resolvedRate =
           <span className="cg-kpi-label">{getTranslation(language, 'totalReports')}</span>
           <span className="cg-kpi-icon" aria-hidden="true"><FileText size={17} /></span>
         </div>
-        <strong className="cg-kpi-value">{formatDashboardNumber(reports.length, language)}</strong>
+        <strong className="cg-kpi-value">{formatDashboardNumber(scopedReports.length, language)}</strong>
         <span className="cg-kpi-meta">
           {language === 'ar'
             ? `${formatDashboardNumber(displayedReports.length, language)} مطابق للتصفية`
@@ -2042,7 +2146,7 @@ const resolvedRate =
         <strong className="cg-kpi-value">{formatDashboardNumber(resolvedCount, language)}</strong>
         <span className="cg-kpi-meta">
           {language === 'ar'
-            ? `معدل الإغلاق ${formatDashboardNumber(resolvedRate, language)}٪`
+            ? `معدل الإغلاق ${formatDashboardNumber(resolvedRate, language)}%`
             : `${resolvedRate}% overall resolution rate`}
         </span>
       </article>
@@ -2303,17 +2407,28 @@ const resolvedRate =
     </section>
   </section>
 )}
-{activePage === 'gis' && <GISMap language={language} />}
+{activePage === 'gis' && (
+  <GISMap
+    language={language}
+    userRole={profile?.role}
+    userId={user.id}
+    userDepartmentId={profile?.department_id ?? null}
+    assignedReportIds={assignedReportIds}
+  />
+)}
 {activePage === 'workorders' && (
   <WorkOrders
     language={language}
-    reports={reports}
+    reports={scopedReports}
     reportsLoading={reportsLoading}
     reportsError={reportsError}
+    userRole={profile?.role}
+    currentUserId={user.id}
+    userDepartmentId={profile?.department_id ?? null}
   />
 )}
 
-{activePage === 'users' && user && (
+{activePage === 'users' && user && canAccessUsersPermissions(profile?.role) && (
   <UsersPermissions
     user={user}
     currentProfile={profile}

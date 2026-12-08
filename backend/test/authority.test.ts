@@ -98,6 +98,148 @@ describe('Authority Routes (/v1/authority)', () => {
       expect(res.body).toHaveProperty('reports');
       expect(res.body.reports.length).toBe(1);
     });
+
+    it('should select and return assigned_department_id as exact UUID or null with filters and pagination', async () => {
+      const mockUser = { id: 'usr-admin', email: 'admin@example.com' };
+      const mockProfile = { id: 'usr-admin', role: 'admin', department_id: null };
+      const mockReports = [
+        {
+          id: validReportId,
+          report_code: 'CG-2026-00001',
+          status: 'assigned',
+          severity: 'High',
+          department: 'Roads & Traffic',
+          assigned_department_id: validDeptId,
+        },
+        {
+          id: '66666666-7777-8888-9999-000000000000',
+          report_code: 'CG-2026-00002',
+          status: 'submitted',
+          severity: 'Low',
+          department: null,
+          assigned_department_id: null,
+        },
+      ];
+
+      let capturedSelect = '';
+      const eqCalls: Array<[string, unknown]> = [];
+      let capturedRange: [number, number] | null = null;
+
+      const queryBuilder: Record<string, unknown> = {};
+      queryBuilder.select = vi.fn((cols: string) => {
+        capturedSelect = cols;
+        return queryBuilder;
+      });
+      queryBuilder.order = vi.fn(() => queryBuilder);
+      queryBuilder.range = vi.fn((from: number, to: number) => {
+        capturedRange = [from, to];
+        return queryBuilder;
+      });
+      queryBuilder.eq = vi.fn((col: string, val: unknown) => {
+        eqCalls.push([col, val]);
+        return queryBuilder;
+      });
+      queryBuilder.then = (resolve: (val: unknown) => unknown) =>
+        Promise.resolve({ data: mockReports, error: null }).then(resolve);
+
+      const mockSupabase = {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({
+            data: { user: mockUser },
+            error: null,
+          }),
+        },
+        from: vi.fn().mockImplementation((table: string) => {
+          if (table === 'profiles') {
+            return {
+              select: vi.fn().mockReturnThis(),
+              eq: vi.fn().mockReturnThis(),
+              maybeSingle: vi.fn().mockResolvedValue({ data: mockProfile, error: null }),
+            };
+          }
+          if (table === 'reports') {
+            return queryBuilder;
+          }
+          return {};
+        }),
+      };
+
+      vi.spyOn(clientModule, 'getSupabaseAdmin').mockReturnValue(
+        mockSupabase as unknown as import('@supabase/supabase-js').SupabaseClient,
+      );
+
+      const res = await request(app)
+        .get(`/v1/authority/reports?status=assigned&severity=High&department_id=${validDeptId}&limit=25&offset=10`)
+        .set('Authorization', 'Bearer admin-token');
+
+      expect(res.status).toBe(200);
+      expect(capturedSelect).toContain('assigned_department_id');
+      expect(capturedRange).toEqual([10, 34]);
+      expect(eqCalls).toContainEqual(['assigned_department_id', validDeptId]);
+      expect(eqCalls).toContainEqual(['status', 'assigned']);
+      expect(eqCalls).toContainEqual(['severity', 'High']);
+      expect(res.body.reports[0].assigned_department_id).toBe(validDeptId);
+      expect(res.body.reports[1].assigned_department_id).toBeNull();
+    });
+
+    it('should scope department staff reports to their own assigned_department_id', async () => {
+      const mockUser = { id: 'usr-mgr', email: 'mgr@example.com' };
+      const mockProfile = { id: 'usr-mgr', role: 'department_manager', department_id: validDeptId };
+      const mockReports = [
+        {
+          id: validReportId,
+          report_code: 'CG-2026-00010',
+          status: 'assigned',
+          department: 'Roads & Traffic',
+          assigned_department_id: validDeptId,
+        },
+      ];
+
+      const eqCalls: Array<[string, unknown]> = [];
+      const queryBuilder: Record<string, unknown> = {};
+      queryBuilder.select = vi.fn(() => queryBuilder);
+      queryBuilder.order = vi.fn(() => queryBuilder);
+      queryBuilder.range = vi.fn(() => queryBuilder);
+      queryBuilder.eq = vi.fn((col: string, val: unknown) => {
+        eqCalls.push([col, val]);
+        return queryBuilder;
+      });
+      queryBuilder.then = (resolve: (val: unknown) => unknown) =>
+        Promise.resolve({ data: mockReports, error: null }).then(resolve);
+
+      const mockSupabase = {
+        auth: {
+          getUser: vi.fn().mockResolvedValue({ data: { user: mockUser }, error: null }),
+        },
+        from: vi.fn().mockImplementation((table: string) => {
+          if (table === 'profiles') {
+            return {
+              select: vi.fn().mockReturnThis(),
+              eq: vi.fn().mockReturnThis(),
+              maybeSingle: vi.fn().mockResolvedValue({ data: mockProfile, error: null }),
+            };
+          }
+          if (table === 'reports') {
+            return queryBuilder;
+          }
+          return {};
+        }),
+      };
+
+      vi.spyOn(clientModule, 'getSupabaseAdmin').mockReturnValue(
+        mockSupabase as unknown as import('@supabase/supabase-js').SupabaseClient,
+      );
+
+      // Even if a department manager passes another department_id query param, isolation pins it to their own department
+      const res = await request(app)
+        .get(`/v1/authority/reports?department_id=${otherDeptId}`)
+        .set('Authorization', 'Bearer mgr-token');
+
+      expect(res.status).toBe(200);
+      expect(eqCalls).toContainEqual(['assigned_department_id', validDeptId]);
+      expect(eqCalls).not.toContainEqual(['assigned_department_id', otherDeptId]);
+      expect(res.body.reports[0].assigned_department_id).toBe(validDeptId);
+    });
   });
 
   describe('PATCH /v1/authority/reports/:id/status', () => {

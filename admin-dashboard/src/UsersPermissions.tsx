@@ -16,11 +16,9 @@ import {
   Info,
   KeyRound,
   Lock,
-  Mail,
-  MoreHorizontal,
   RefreshCw,
   Search,
-  Shield,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -39,7 +37,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 /** Normalizes Arabic-Indic (U+0660-0669) and Persian (U+06F0-06F9) digits to ASCII 0-9. */
 function toWesternDigits(value: string): string {
-  return value.replace(/[٠-٩۰-۹]/g, (digit) => {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
     const code = digit.charCodeAt(0)
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660)
   })
@@ -99,6 +97,7 @@ type ActionFeedbackKey =
   | 'statusActivateSuccess'
   | 'statusDeactivateSuccess'
   | 'rolePromoteSuccess'
+  | 'roleUpdateSuccess'
   | 'nameValidationEmpty'
   | 'nameValidationShort'
   | 'nameValidationLong'
@@ -113,6 +112,10 @@ type ActionFeedbackKey =
   | 'statusUpdateError'
   | 'rolePromoteConflict'
   | 'rolePromoteInvalid'
+  | 'roleTransitionNotAllowed'
+  | 'cannotChangeOwnRole'
+  | 'roleUserNotFound'
+  | 'roleUnchanged'
   | 'rolePromoteError'
   | 'sessionExpired'
   | 'errCreateForbidden'
@@ -316,17 +319,20 @@ function mapActionApiError(
   ) {
     return 'errNetwork'
   }
-  if (code === 'UNAUTHORIZED' || apiErr?.status === 401) return 'sessionExpired'
-  if (code === 'FORBIDDEN' || code === 'ACCOUNT_INACTIVE' || apiErr?.status === 403) {
-    return 'errCreateForbidden'
-  }
   if (code === 'RATE_LIMIT_EXCEEDED' || apiErr?.status === 429) return 'errRateLimit'
+  if (code === 'ROLE_TRANSITION_NOT_ALLOWED') return 'roleTransitionNotAllowed'
+  if (code === 'CANNOT_CHANGE_OWN_ROLE') return 'cannotChangeOwnRole'
   if (code === 'INVALID_DEPARTMENT') return 'valDepartmentInvalid'
   if (code === 'DEPARTMENT_LOOKUP_FAILED') return 'errDepartmentLookupFailed'
   if (code === 'ACTIVE_WORK_ORDERS_CONFLICT') return 'deptActiveWorkOrdersError'
   if (code === 'CANNOT_DEACTIVATE_SELF') return 'cannotDeactivateSelf'
-  if (code === 'PROMOTION_CONFLICT') return 'rolePromoteConflict'
+  if (code === 'ROLE_CHANGE_CONFLICT' || code === 'PROMOTION_CONFLICT') return 'rolePromoteConflict'
   if (code === 'INVALID_PROMOTION') return 'rolePromoteInvalid'
+  if (code === 'NOT_FOUND' || apiErr?.status === 404) return 'roleUserNotFound'
+  if (code === 'UNAUTHORIZED' || apiErr?.status === 401) return 'sessionExpired'
+  if (code === 'FORBIDDEN' || code === 'ACCOUNT_INACTIVE' || apiErr?.status === 403) {
+    return 'errCreateForbidden'
+  }
   if (apiErr?.status && apiErr.status >= 500) return 'errServer'
   return fallbackKey
 }
@@ -371,12 +377,7 @@ export interface UsersPermissionsProps {
 type ModalState =
   | { type: 'none' }
   | { type: 'add' }
-  | { type: 'edit'; user: ManagedUser }
-  | { type: 'role'; user: ManagedUser }
-  | { type: 'department'; user: ManagedUser }
-  | { type: 'status'; user: ManagedUser }
-  | { type: 'permissions'; user: ManagedUser }
-  | { type: 'activity'; user: ManagedUser }
+  | { type: 'manage'; user: ManagedUser }
 
 type PermissionStatus = 'granted' | 'denied' | 'scoped' | 'unknown'
 
@@ -398,16 +399,16 @@ const copy = {
   en: {
     eyebrow: 'ACCESS MANAGEMENT',
     title: 'Users & Permissions',
-    subtitle: 'Manage user directory, staff accounts, roles, departments, and verified access policies.',
-    addUser: 'Add User',
+    subtitle: 'إدارة دليل المستخدمين، وحسابات الموظفين، والأدوار، والأقسام، وسياسات الوصول المعتمدة.',
+    addUser: 'إضافة مستخدم',
     refreshList: 'Refresh list',
     totalUsers: 'Total Users',
     adminAccounts: 'Admin Accounts',
-    departmentStaff: 'Department Staff',
+    departmentStaff: 'موظفو الأقسام',
     citizenAccounts: 'Citizen Accounts',
     directoryTitle: 'User Directory',
-    directorySubtitle: 'Search by name, email, national ID, account ID, or filter by role and department.',
-    searchPlaceholder: 'Search by name, email, national ID, or ID...',
+    directorySubtitle: 'ابحث بالاسم أو البريد الإلكتروني أو الرقم القومي أو معرّف الحساب، أو صفِّ حسب الدور والقسم.',
+    searchPlaceholder: 'ابحث بالاسم، البريد، الرقم القومي، أو المعرّف...',
     allStaff: 'Staff & Admins',
     allRoles: 'All Roles',
     allDepartments: 'All Departments',
@@ -434,14 +435,21 @@ const copy = {
     loadUsersError: 'Unable to load users. Check your session and access policies for the profiles table.',
     loadDeptsError: 'Unable to load departments from database.',
     noMatchingUsers: 'No matching users found.',
-    manageActions: 'Actions',
+    manageDrawerTitle: 'Manage User Account',
+    manageDrawerSubtitle: 'Update profile details, role & department, account status, permissions, and activity.',
+    sectionUserInfo: 'User Information',
+    sectionRoleAndDept: 'Role & Department',
+    sectionAccountStatus: 'Account Status',
+    sectionPermissionsAndActivity: 'Permissions & Activity History',
+    statusCitizenOnlyNote:
+      'Staff account activation and deactivation are currently unavailable. Please contact the system administrator.',
     // Action labels
     editInformation: 'Edit Information',
     changeRole: 'Change Role',
     assignDepartment: 'Assign Department',
     activateAccount: 'Activate Account',
     deactivateAccount: 'Deactivate Account',
-    viewPermissions: 'View Permissions',
+    viewPermissions: 'Edit',
     activityHistory: 'Activity History',
     // Common modal controls
     close: 'Close',
@@ -530,22 +538,33 @@ const copy = {
     statusUpdateError: 'Unable to update account status. Please try again.',
     rolePromoteConflict: 'User role or department changed concurrently. Refresh and try again.',
     rolePromoteInvalid: 'This user does not meet the promotion requirements.',
+    roleTransitionNotAllowed:
+      'This role change is not currently permitted. Please review the available role options.',
+    cannotChangeOwnRole: 'Administrators cannot change their own role.',
+    roleUserNotFound: 'Target user account could not be found.',
+    roleUnchanged: 'Selected role matches the user’s current role.',
     rolePromoteError: 'Unable to update user role. Please try again.',
     // Change Role modal (Feature 2)
     roleModalTitle: 'Change User Role',
-    roleModalSubtitle: 'Review role transition eligibility against supported backend endpoints.',
+    roleModalSubtitle: 'Select a target role and submit via PATCH /v1/auth/users/:id/role.',
     currentRole: 'Current Role',
     newRole: 'New Role',
+    selectTargetRoleLabel: 'Target Role',
+    optionalDeptForRoleLabel: 'Department Assignment (if missing)',
+    keepCurrentDepartmentOption: '-- Keep current / unassigned --',
     roleSupportedPromoteHint:
-      'This employee has an assigned department and is eligible for promotion to Department Manager via the backend API (PATCH /v1/auth/users/:id/promote).',
+      'Employee -> Department Manager with an assigned department is currently enabled on PATCH /v1/auth/users/:id/role.',
     roleMissingDeptBlock:
-      'Backend promotion requires the employee to have an assigned department first. Promotion cannot proceed while department is unassigned.',
+      'Backend promotion currently requires the user to already have an assigned department before promoting to Department Manager (400 INVALID_DEPARTMENT).',
     roleUnsupportedTransitionNotice:
-      'Only promoting an Employee (with an assigned department) to Department Manager is currently supported by the backend API (PATCH /v1/auth/users/:id/promote). General role changes, demotions, admin role changes, or legacy authority migrations are unavailable without additional backend endpoints.',
+      'Only eligible employees with an assigned department can currently be promoted to Department Manager.',
+    roleSelfChangeBlocked:
+      'Self role changes are blocked (400 CANNOT_CHANGE_OWN_ROLE). Ask another administrator to update this account.',
     roleConfirmCheckbox: 'I confirm changing this user’s role from {from} to {to}.',
     confirmRoleChange: 'Confirm Role Change',
     promoting: 'Updating role...',
     rolePromoteSuccess: 'User promoted to Department Manager successfully.',
+    roleUpdateSuccess: 'User role updated successfully.',
     // Assign Department modal (Feature 3)
     deptModalTitle: 'Assign Department',
     deptModalSubtitle: 'Inspect current department assignment and available system departments.',
@@ -555,7 +574,7 @@ const copy = {
     deptAdminRuleNote:
       'Administrator accounts operate across all departments and cannot be assigned to a single department.',
     deptMissingApiNotice:
-      'Reassigning an existing user’s department is currently unavailable. No backend endpoint exists to update profiles.department_id after creation, and direct client-side updates to department_id are blocked by database security grants.',
+      'Changing an existing user department is currently unavailable. Please contact the system administrator.',
     // Activate / Deactivate modal (Feature 4)
     statusModalTitleActivate: 'Activate Account',
     statusModalTitleDeactivate: 'Deactivate Account',
@@ -563,22 +582,22 @@ const copy = {
     currentAccountStatus: 'Current Status',
     targetAccountStatus: 'Target Status',
     deactivateWarning:
-      'Deactivation blocks authentication via backend middleware (403 ACCOUNT_INACTIVE) without deleting the user or altering historical reports and work orders.',
+      'Deactivating this account will prevent the user from signing in. Existing reports and work orders will be preserved.',
     statusMissingColNotice:
-      'The is_active column is not present in the currently connected database schema (pending unmerged migration).',
+      'Account status management is currently unavailable.',
     statusMissingApiNotice:
-      'Account activation and deactivation are currently unavailable. Backend auth middleware enforces profiles.is_active, but no admin endpoint exists to toggle is_active and direct client updates are blocked by database grants.',
+      'Account activation and deactivation are currently unavailable. Please contact the system administrator.',
     // View Permissions drawer (Feature 5)
     permissionsModalTitle: 'Effective Permissions',
-    permissionsModalSubtitle: 'Verified policy breakdown derived from repository authorization rules.',
+    permissionsModalSubtitle: 'Overview of the permissions associated with this account.',
     permissionsAccuracyBanner:
       'Verification note: Effective permissions are enforced server-side. Because no live user-permissions endpoint exists in the backend, this view reflects verified frontend and backend role policies rather than dynamically queried server flags.',
     inactiveOverrideWarning:
-      'Account is marked inactive (is_active = false). Backend requireAuth rejects all API calls with 403 ACCOUNT_INACTIVE regardless of role.',
+      'This account is inactive and cannot access the system.',
     schemaActiveUnknownNote:
       'Account active status (is_active) is unavailable in the current database schema; runtime activation enforcement cannot be verified from frontend state.',
     legacyAuthorityNote:
-      'Legacy role "authority" is deprecated: backend normalizeRole() treats it as "employee" at runtime, while the Admin Dashboard login gate requires "admin".',
+      'Legacy role "authority" is deprecated: backend normalizeRole() treats it as "employee" at runtime, while the Admin Dashboard login gate admits active admin, department_manager, and employee staff (Users & Permissions remains admin-only).',
     missingDeptStaffWarning:
       'This department-scoped role has no department_id assigned. Backend staff endpoints return 403 FORBIDDEN until a department is assigned.',
     permGranted: 'Granted',
@@ -599,9 +618,9 @@ const copy = {
     activityModalSubtitle: 'Account audit events and administrative change history.',
     noActivityFound: 'No Activity Found',
     activityUnavailableDesc:
-      'User activity and administrative audit history are currently unavailable. The backend and database do not expose a user audit-log API endpoint or audit table for profile edits, role changes, department assignments, or account status updates.',
+      'User activity history is currently unavailable.',
     profileMetadataSection: 'Recorded Profile Metadata',
-    expectedAuditFieldsTitle: 'Audit Trail Fields (Requires Backend Audit API)',
+    expectedAuditFieldsTitle: 'Activity History Details',
     colTimestamp: 'Date & Time',
     colAction: 'Action Performed',
     colActor: 'Actor',
@@ -651,14 +670,21 @@ const copy = {
     loadUsersError: 'تعذر تحميل المستخدمين. تحقق من جلستك وسياسات الوصول إلى جدول profiles.',
     loadDeptsError: 'تعذر تحميل قائمة الأقسام من قاعدة البيانات.',
     noMatchingUsers: 'لا توجد نتائج مطابقة.',
-    manageActions: 'الإجراءات',
+    manageDrawerTitle: 'إدارة حساب المستخدم',
+    manageDrawerSubtitle: 'تعديل البيانات، الدور والقسم، حالة الحساب، الصلاحيات، وسجل النشاط.',
+    sectionUserInfo: 'بيانات المستخدم',
+    sectionRoleAndDept: 'الدور الوظيفي والقسم',
+    sectionAccountStatus: 'حالة الحساب',
+    sectionPermissionsAndActivity: 'الصلاحيات وسجل النشاط',
+    statusCitizenOnlyNote:
+      'إدارة تفعيل وإيقاف حسابات الموظفين غير متاحة حاليًا. يُرجى التواصل مع مسؤول النظام.',
     // Action labels
     editInformation: 'تعديل البيانات',
     changeRole: 'تغيير الدور',
     assignDepartment: 'تعيين القسم',
     activateAccount: 'تفعيل الحساب',
     deactivateAccount: 'إيقاف الحساب',
-    viewPermissions: 'عرض الصلاحيات',
+    viewPermissions: 'تعديل',
     activityHistory: 'سجل النشاط',
     // Common modal controls
     close: 'إغلاق',
@@ -747,22 +773,33 @@ const copy = {
     statusUpdateError: 'تعذر تحديث حالة الحساب. يرجى المحاولة مرة أخرى.',
     rolePromoteConflict: 'تم تعديل دور أو قسم المستخدم بالتزامن. يرجى التحديث والمحاولة مرة أخرى.',
     rolePromoteInvalid: 'هذا المستخدم لا يستوفي شروط الترقية.',
+    roleTransitionNotAllowed:
+      'تغيير هذا الدور غير متاح حاليًا. يُرجى مراجعة الأدوار المتاحة.',
+    cannotChangeOwnRole: 'لا يمكن لمسؤول النظام تغيير دوره الشخصي.',
+    roleUserNotFound: 'تعذر العثور على حساب المستخدم المستهدف.',
+    roleUnchanged: 'الدور المختار مطابق لدور المستخدم الحالي.',
     rolePromoteError: 'تعذر تحديث دور المستخدم. يرجى المحاولة مرة أخرى.',
     // Change Role modal (Feature 2)
     roleModalTitle: 'تغيير دور المستخدم',
-    roleModalSubtitle: 'مراجعة إمكانية تغيير الدور وفق واجهات البرمجة المتاحة في الخادم.',
+    roleModalSubtitle: 'اختر الدور المطلوب وأرسل الطلب عبر PATCH /v1/auth/users/:id/role.',
     currentRole: 'الدور الحالي',
     newRole: 'الدور الجديد',
+    selectTargetRoleLabel: 'الدور المستهدف',
+    optionalDeptForRoleLabel: 'القسم المعيّن (عند عدم التعيين)',
+    keepCurrentDepartmentOption: '-- الإبقاء على الوضع الحالي --',
     roleSupportedPromoteHint:
-      'هذا الموظف لديه قسم معيّن ومؤهل للترقية إلى مدير قسم عبر واجهة الخادم (PATCH /v1/auth/users/:id/promote).',
+      'ترقية الموظف المعيّن بقسم إلى مدير قسم مدعومة حاليًا عبر واجهة الخادم (PATCH /v1/auth/users/:id/role).',
     roleMissingDeptBlock:
-      'يتطلب الخادم وجود قسم معيّن للموظف قبل ترقيته إلى مدير قسم. لا يمكن تنفيذ الترقية بدون قسم.',
+      'يتطلب الخادم وجود قسم معيّن مسبقًا قبل ترقية الموظف إلى مدير قسم (400 INVALID_DEPARTMENT).',
     roleUnsupportedTransitionNotice:
-      'يدعم الخادم حاليًا ترقية الموظف (المعيّن بقسم) إلى مدير قسم فقط عبر (PATCH /v1/auth/users/:id/promote). تغيير الأدوار الأخرى أو خفض الرتبة أو تعديل دور مدير النظام أو ترحيل الدور القديم (authority) غير متاح بدون واجهات إضافية في الخادم.',
+      'يمكن حاليًا ترقية الموظفين الذين لديهم قسم معين إلى مديري أقسام فقط.',
+    roleSelfChangeBlocked:
+      'لا يسمح الخادم بتغيير دورك الشخصي (400 CANNOT_CHANGE_OWN_ROLE).',
     roleConfirmCheckbox: 'أؤكد تغيير دور هذا المستخدم من {from} إلى {to}.',
     confirmRoleChange: 'تأكيد تغيير الدور',
     promoting: 'جارٍ تحديث الدور...',
     rolePromoteSuccess: 'تمت ترقية المستخدم إلى مدير قسم بنجاح.',
+    roleUpdateSuccess: 'تم تحديث دور المستخدم بنجاح.',
     // Assign Department modal (Feature 3)
     deptModalTitle: 'تعيين القسم',
     deptModalSubtitle: 'عرض القسم المعين حاليًا وقائمة الأقسام المسجلة في النظام.',
@@ -772,7 +809,7 @@ const copy = {
     deptAdminRuleNote:
       'حسابات مدير النظام تعمل على مستوى جميع الأقسام ولا يمكن ربطها بقسم واحد.',
     deptMissingApiNotice:
-      'تغيير قسم مستخدم حالي غير متاح حاليًا. لا توجد واجهة برمجية في الخادم لتحديث حقل department_id بعد إنشاء الحساب، والتعديل المباشر من العميل محظور بصلاحيات قاعدة البيانات.',
+      'تغيير القسم لمستخدم موجود غير متاح حاليًا. يُرجى التواصل مع مسؤول النظام.',
     // Activate / Deactivate modal (Feature 4)
     statusModalTitleActivate: 'تفعيل الحساب',
     statusModalTitleDeactivate: 'إيقاف الحساب',
@@ -780,24 +817,24 @@ const copy = {
     currentAccountStatus: 'الحالة الحالية',
     targetAccountStatus: 'الحالة المطلوبة',
     deactivateWarning:
-      'يمنع إيقاف الحساب تسجيل الدخول والوصول عبر الخادم (403 ACCOUNT_INACTIVE) دون حذف الحساب أو المساس بسجل البلاغات وأوامر العمل.',
+      'سيؤدي إيقاف الحساب إلى منع المستخدم من تسجيل الدخول، مع الاحتفاظ بجميع البلاغات وأوامر العمل السابقة.',
     statusMissingColNotice:
-      'عمود is_active غير متوفر في مخطط قاعدة البيانات المتصل حاليًا.',
+      'إدارة حالة الحساب غير متاحة حاليًا.',
     statusMissingApiNotice:
-      'تفعيل أو إيقاف الحساب غير متاح حاليًا. يتحقق الخادم من حقل is_active أثناء المصادقة، لكن لا توجد واجهة برمجية إدارية لتغييره والتعديل المباشر محظور بصلاحيات قاعدة البيانات.',
+      'تفعيل الحسابات وإيقافها غير متاح حاليًا. يُرجى التواصل مع مسؤول النظام.',
     // View Permissions drawer (Feature 5)
     permissionsModalTitle: 'عرض الصلاحيات الفعلية',
-    permissionsModalSubtitle: 'ملخص الصلاحيات المستند إلى قواعد التحقق الفعلية في النظام.',
+    permissionsModalSubtitle: 'عرض الصلاحيات المرتبطة بهذا الحساب.',
     permissionsAccuracyBanner:
-      'تنبيه الدقة: يتم فرض الصلاحيات الفعلية على الخادم. نظرًا لعدم توفر واجهة برمجية لجلب صلاحيات المستخدم ديناميكيًا، يعرض هذا الملخص القواعد المؤكدة في الواجهة الخلفية والأمامية فقط.',
+      'يوضح هذا الملخص الصلاحيات المرتبطة بالدور الحالي. قد تختلف الصلاحيات الفعلية حسب إعدادات الحساب.',
     inactiveOverrideWarning:
-      'الحساب موقوف (is_active = false). يرفض الخادم جميع الطلبات برمز 403 ACCOUNT_INACTIVE بغض النظر عن الدور.',
+      'هذا الحساب غير نشط ولا يمكنه الوصول إلى النظام.',
     schemaActiveUnknownNote:
       'حالة تفعيل الحساب (is_active) غير متوفرة في مخطط قاعدة البيانات الحالي؛ لا يمكن التحقق من حالة التفعيل عبر الواجهة.',
     legacyAuthorityNote:
-      'الدور القديم (authority) مهمل: يعامله الخادم كدور "موظف" عبر normalizeRole()، بينما يتطلب دخول لوحة الإدارة دور "admin".',
+      'الدور القديم (authority) مهمل: يعامله الخادم كدور "موظف" عبر normalizeRole()، بينما تسمح لوحة التحكم بدخول الأدوار الوظيفية النشطة (مع اقتصار إدارة المستخدمين على admin).',
     missingDeptStaffWarning:
-      'هذا الحساب مقيد بقسم ولا يمتلك قسمًا معيّنًا (department_id). سترفض واجهات الموظفين بالخادم طلباته برمز 403 لحين تعيين قسم.',
+      'هذا الحساب غير مرتبط بقسم حاليًا. يُرجى تعيين قسم للحساب حتى يتمكن من استخدام وظائف الموظفين.',
     permGranted: 'مسموح',
     permDenied: 'غير مسموح',
     permScoped: 'ضمن نطاق القسم',
@@ -816,9 +853,9 @@ const copy = {
     activityModalSubtitle: 'سجل التدقيق وتغييرات الحساب الإدارية.',
     noActivityFound: 'لا يوجد سجل نشاط',
     activityUnavailableDesc:
-      'سجل نشاط المستخدم والتدقيق الإداري غير متاح حاليًا. لا يوفر الخادم أو قاعدة البيانات واجهة برمجية أو جدول تدقيق لتتبع تعديلات الاسم أو تغيير الأدوار أو الأقسام أو حالة الحساب.',
+      'سجل نشاط المستخدم غير متاح حاليًا.',
     profileMetadataSection: 'بيانات الملف المسجلة',
-    expectedAuditFieldsTitle: 'حقول سجل التدقيق (تتطلب واجهة تدقيق في الخادم)',
+    expectedAuditFieldsTitle: 'تفاصيل سجل النشاط',
     colTimestamp: 'التاريخ والوقت',
     colAction: 'الإجراء',
     colActor: 'المنفذ',
@@ -986,8 +1023,8 @@ function buildVerifiedPermissions(
         {
           id: 'admin-dashboard-login',
           label: isAr ? 'الدخول إلى لوحة تحكم الإدارة (بما في ذلك خريطة GIS)' : 'Sign in to Admin Dashboard (incl. GIS Map)',
-          source: 'App.tsx checkAdminRole() (profile.role === "admin")',
-          status: rawRole === 'admin' && !isInactive ? 'granted' : 'denied',
+          source: 'App.tsx isStaffRole(normalizeRole(profile.role))',
+          status: wrapActive(isStaff ? 'granted' : 'denied'),
         },
         {
           id: 'gis-reports-feed',
@@ -1147,14 +1184,9 @@ export default function UsersPermissions({
   // Feedback Banner (used solely when Add User modal closes on completion)
   const [bannerSuccessKey, setBannerSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
-  // Dropdown menu state (with fixed coords to avoid table overflow clipping)
-  const [openMenu, setOpenMenu] = useState<{
-    userId: string
-    top: number
-    left: number
-    right: number
-  } | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
+  // Unified Manage Drawer collapsible inspection toggles
+  const [showManagePermissions, setShowManagePermissions] = useState(false)
+  const [showManageActivity, setShowManageActivity] = useState(false)
 
   // Modal state
   const [modal, setModal] = useState<ModalState>({ type: 'none' })
@@ -1187,6 +1219,8 @@ export default function UsersPermissions({
   const [editSuccessKey, setEditSuccessKey] = useState<ActionFeedbackKey | null>(null)
 
   // Change Role modal fields (Feature 2)
+  const [roleTargetRole, setRoleTargetRole] = useState<'employee' | 'department_manager' | 'admin' | 'citizen'>('department_manager')
+  const [roleTargetDeptId, setRoleTargetDeptId] = useState('')
   const [roleConfirmed, setRoleConfirmed] = useState(false)
   const [roleSaving, setRoleSaving] = useState(false)
   const [roleErrorKey, setRoleErrorKey] = useState<ActionFeedbackKey | null>(null)
@@ -1326,31 +1360,6 @@ export default function UsersPermissions({
     }
   }, [fetchUsersData, fetchDepartmentsData, t.loadUsersError, t.loadDeptsError])
 
-  // Close action menu on outside click, scroll, or Escape
-  useEffect(() => {
-    if (!openMenu) return
-
-    const handlePointerDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (menuRef.current && !menuRef.current.contains(target)) {
-        setOpenMenu(null)
-      }
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenMenu(null)
-    }
-    const handleScroll = () => setOpenMenu(null)
-
-    document.addEventListener('mousedown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    window.addEventListener('scroll', handleScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-      window.removeEventListener('scroll', handleScroll, true)
-    }
-  }, [openMenu])
-
   // Close active modal on Escape (unless busy saving)
   useEffect(() => {
     if (modal.type === 'none') return
@@ -1454,70 +1463,37 @@ export default function UsersPermissions({
     setModal({ type: 'add' })
   }
 
-  function openEditModal(target: ManagedUser) {
-    setOpenMenu(null)
+  function openManageModal(target: ManagedUser) {
     setBannerSuccessKey(null)
+
+    // User Information state
     setEditDisplayName(target.display_name || target.full_name || '')
     setEditErrorKey(null)
     setEditSuccessKey(null)
-    setModal({ type: 'edit', user: target })
-  }
 
-  function openRoleModal(target: ManagedUser) {
-    setOpenMenu(null)
-    setBannerSuccessKey(null)
+    // Role change state
+    const normalizedCurrent =
+      target.role.toLowerCase() === 'authority' ? 'employee' : target.role.toLowerCase()
+    setRoleTargetRole(normalizedCurrent === 'employee' ? 'department_manager' : 'employee')
+    setRoleTargetDeptId(target.department_id || '')
     setRoleConfirmed(false)
     setRoleErrorKey(null)
     setRoleSuccessKey(null)
-    setModal({ type: 'role', user: target })
-  }
 
-  function openDepartmentModal(target: ManagedUser) {
-    setOpenMenu(null)
-    setBannerSuccessKey(null)
+    // Department assignment state
     setSelectedDeptId(target.department_id || '')
     setDeptErrorKey(null)
     setDeptSuccessKey(null)
-    setModal({ type: 'department', user: target })
-  }
 
-  function openStatusModal(target: ManagedUser) {
-    setOpenMenu(null)
-    setBannerSuccessKey(null)
+    // Account status state
     setStatusErrorKey(null)
     setStatusSuccessKey(null)
-    setModal({ type: 'status', user: target })
-  }
 
-  function openPermissionsModal(target: ManagedUser) {
-    setOpenMenu(null)
-    setModal({ type: 'permissions', user: target })
-  }
+    // Collapsible sections reset
+    setShowManagePermissions(false)
+    setShowManageActivity(false)
 
-  function openActivityModal(target: ManagedUser) {
-    setOpenMenu(null)
-    setModal({ type: 'activity', user: target })
-  }
-
-  function toggleRowMenu(target: ManagedUser, buttonEl: HTMLButtonElement) {
-    if (openMenu?.userId === target.id) {
-      setOpenMenu(null)
-      return
-    }
-    const rect = buttonEl.getBoundingClientRect()
-    const menuHeightEstimate = 270
-    const spaceBelow = window.innerHeight - rect.bottom
-    const top =
-      spaceBelow >= menuHeightEstimate
-        ? rect.bottom + 6
-        : Math.max(12, rect.top - menuHeightEstimate)
-
-    setOpenMenu({
-      userId: target.id,
-      top,
-      left: rect.left,
-      right: window.innerWidth - rect.right,
-    })
+    setModal({ type: 'manage', user: target })
   }
 
   // ── Submit Handlers ────────────────────────────────────────────────────────
@@ -1643,7 +1619,7 @@ export default function UsersPermissions({
 
   async function handleSaveEditUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (modal.type !== 'edit' || editSaving) return
+    if (modal.type !== 'manage' || editSaving) return
 
     setEditErrorKey(null)
     setEditSuccessKey(null)
@@ -1691,7 +1667,7 @@ export default function UsersPermissions({
       if (target.id === user.id) {
         onCurrentUserProfileUpdate?.({ display_name: trimmed })
       }
-      setModal({ type: 'edit', user: { ...target, ...result.user } })
+      setModal({ type: 'manage', user: { ...target, ...result.user } })
       setEditSuccessKey('editSuccess')
     } catch (err) {
       setEditErrorKey(mapActionApiError(err, 'editGenericError'))
@@ -1730,7 +1706,7 @@ export default function UsersPermissions({
       )
 
       await loadUsers()
-      setModal({ type: 'department', user: { ...target, ...result.user } })
+      setModal({ type: 'manage', user: { ...target, ...result.user } })
       setDeptSuccessKey('deptUpdateSuccess')
     } catch (err) {
       setDeptErrorKey(mapActionApiError(err, 'deptUpdateError'))
@@ -1755,7 +1731,7 @@ export default function UsersPermissions({
       }
 
       const result = await adminApiClient<{ user: ManagedUser }>(
-        `/v1/auth/users/${target.id}`,
+        `/v1/auth/users/${target.id}/status`,
         {
           method: 'PATCH',
           token,
@@ -1764,7 +1740,7 @@ export default function UsersPermissions({
       )
 
       await loadUsers()
-      setModal({ type: 'status', user: { ...target, ...result.user } })
+      setModal({ type: 'manage', user: { ...target, ...result.user } })
       setStatusSuccessKey(nextIsActive ? 'statusActivateSuccess' : 'statusDeactivateSuccess')
     } catch (err) {
       setStatusErrorKey(mapActionApiError(err, 'statusUpdateError'))
@@ -1775,6 +1751,11 @@ export default function UsersPermissions({
 
   async function handlePromoteRole(target: ManagedUser) {
     if (!roleConfirmed || roleSaving) return
+    const normalizedCurrent = target.role.toLowerCase() === 'authority' ? 'employee' : target.role.toLowerCase()
+    if (roleTargetRole === normalizedCurrent) {
+      setRoleErrorKey('roleUnchanged')
+      return
+    }
     setRoleErrorKey(null)
     setRoleSuccessKey(null)
     setRoleSaving(true)
@@ -1787,6 +1768,11 @@ export default function UsersPermissions({
         return
       }
 
+      const payload: { role: string; department_id?: string } = { role: roleTargetRole }
+      if (roleTargetDeptId && roleTargetDeptId !== (target.department_id || '')) {
+        payload.department_id = roleTargetDeptId
+      }
+
       const result = await adminApiClient<{
         user: {
           id: string
@@ -1795,15 +1781,15 @@ export default function UsersPermissions({
           email?: string | null
           full_name?: string | null
         }
-      }>(`/v1/auth/users/${target.id}/promote`, {
+      }>(`/v1/auth/users/${target.id}/role`, {
         token,
         method: 'PATCH',
-        body: JSON.stringify({ role: 'department_manager' }),
+        body: JSON.stringify(payload),
       })
 
       await loadUsers()
       setModal({
-        type: 'role',
+        type: 'manage',
         user: {
           ...target,
           role: result.user.role,
@@ -1811,17 +1797,17 @@ export default function UsersPermissions({
         },
       })
       setRoleConfirmed(false)
-      setRoleSuccessKey('rolePromoteSuccess')
+      setRoleSuccessKey(
+        result.user.role === 'department_manager' && normalizedCurrent === 'employee'
+          ? 'rolePromoteSuccess'
+          : 'roleUpdateSuccess',
+      )
     } catch (err) {
       setRoleErrorKey(mapActionApiError(err, 'rolePromoteError'))
     } finally {
       setRoleSaving(false)
     }
   }
-
-  const activeMenuUser = openMenu
-    ? managedUsers.find((u) => u.id === openMenu.userId) ?? null
-    : null
 
   return (
     <section className="users-permissions-page" id="users" dir={isAr ? 'rtl' : 'ltr'}>
@@ -2070,24 +2056,12 @@ export default function UsersPermissions({
                           <button
                             type="button"
                             className="users-edit-button up-icon-text-btn"
-                            onClick={() => openPermissionsModal(managedUser)}
+                            onClick={() => openManageModal(managedUser)}
                             title={t.viewPermissions}
                             aria-label={`${t.viewPermissions}: ${displayName || managedUser.id}`}
                           >
-                            <ShieldCheck size={15} aria-hidden="true" />
+                            <Settings size={15} aria-hidden="true" />
                             <span>{t.viewPermissions}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            className="up-menu-trigger-btn"
-                            aria-haspopup="menu"
-                            aria-expanded={openMenu?.userId === managedUser.id}
-                            aria-label={`${t.manageActions}: ${displayName || managedUser.id}`}
-                            onClick={(e) => toggleRowMenu(managedUser, e.currentTarget)}
-                          >
-                            <MoreHorizontal size={16} aria-hidden="true" />
-                            <ChevronDown size={13} aria-hidden="true" />
                           </button>
                         </div>
                       </td>
@@ -2104,57 +2078,29 @@ export default function UsersPermissions({
         )}
       </div>
 
-      {/* Fixed Row Actions Dropdown (avoids table horizontal-scroll clipping) */}
-      {openMenu && activeMenuUser && (
-        <div
-          ref={menuRef}
-          className="up-action-dropdown"
-          role="menu"
-          dir={isAr ? 'rtl' : 'ltr'}
-          style={{
-            top: `${openMenu.top}px`,
-            ...(isAr ? { left: `${Math.max(12, openMenu.left)}px` } : { right: `${Math.max(12, openMenu.right)}px` }),
-          }}
-        >
-          <button type="button" role="menuitem" onClick={() => openEditModal(activeMenuUser)}>
-            <Edit3 size={15} aria-hidden="true" />
-            <span>{t.editInformation}</span>
-          </button>
-
-          <button type="button" role="menuitem" onClick={() => openRoleModal(activeMenuUser)}>
-            <KeyRound size={15} aria-hidden="true" />
-            <span>{t.changeRole}</span>
-          </button>
-
-          <button type="button" role="menuitem" onClick={() => openDepartmentModal(activeMenuUser)}>
-            <Building2 size={15} aria-hidden="true" />
-            <span>{t.assignDepartment}</span>
-          </button>
-
-          <button type="button" role="menuitem" onClick={() => openStatusModal(activeMenuUser)}>
-            {activeMenuUser.is_active === false ? (
-              <UserCheck size={15} aria-hidden="true" />
-            ) : (
-              <UserX size={15} aria-hidden="true" />
-            )}
-            <span>
-              {activeMenuUser.is_active === false ? t.activateAccount : t.deactivateAccount}
-            </span>
-          </button>
-
-          <div className="up-dropdown-divider" />
-
-          <button type="button" role="menuitem" onClick={() => openPermissionsModal(activeMenuUser)}>
-            <Shield size={15} aria-hidden="true" />
-            <span>{t.viewPermissions}</span>
-          </button>
-
-          <button type="button" role="menuitem" onClick={() => openActivityModal(activeMenuUser)}>
-            <History size={15} aria-hidden="true" />
-            <span>{t.activityHistory}</span>
-          </button>
+      {/* Admin Profile Change Requests Card (Honest backend dependency notice) */}
+      <div className="users-directory-card" style={{ marginTop: '20px' }}>
+        <div className="users-directory-heading">
+          <div>
+            <h3>
+              {isAr ? 'طلبات تعديل الاسم والبريد الإلكتروني' : 'Profile Name & Email Change Requests'}
+            </h3>
+            <p>
+              {isAr
+                ? 'مراجعة واعتماد أو رفض طلبات الموظفين ومديري الأقسام لتعديل الاسم الرسمي أو البريد الإلكتروني.'
+                : 'Review, approve, or reject name and email change requests submitted by employees and department managers.'}
+            </p>
+          </div>
         </div>
-      )}
+        <div className="up-callout up-callout-warning">
+          <Lock size={16} aria-hidden="true" />
+          <span>
+            {isAr
+              ? 'طلبات تعديل بيانات الملف الشخصي غير متاحة حاليًا.'
+              : 'Profile information change requests are currently unavailable.'}
+          </span>
+        </div>
+      </div>
 
       {/* ── MODAL: ADD USER ────────────────────────────────────────────────── */}
       {modal.type === 'add' && (
@@ -2456,189 +2402,251 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── MODAL: FEATURE 1 — EDIT USER INFORMATION ───────────────────────── */}
-      {modal.type === 'edit' && (
-        <div
-          className="add-user-modal-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !editSaving) setModal({ type: 'none' })
-          }}
-        >
-          <section
-            className="add-user-modal up-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="up-edit-title"
-            dir={isAr ? 'rtl' : 'ltr'}
+      {/* ── UNIFIED USER MANAGEMENT DRAWER (Single Entry Point via Edit Gear) ─ */}
+      {modal.type === 'manage' && (() => {
+        const target = modal.user
+        const isSelf = target.id === user.id
+        const currentNormalized =
+          target.role.toLowerCase() === 'authority' ? 'employee' : target.role.toLowerCase()
+        const isSameRole = roleTargetRole === currentNormalized
+        const isSupportedPromote =
+          currentNormalized === 'employee' &&
+          roleTargetRole === 'department_manager' &&
+          Boolean(target.department_id)
+        const targetRoleLabel = formatRoleLabel(roleTargetRole, language)
+        const canSubmitRoleChange = !isSelf && !isSameRole
+        const roleKey = target.role.toLowerCase()
+        const canAssignDept = roleKey === 'employee' || roleKey === 'department_manager'
+        const isCitizen = roleKey === 'citizen'
+        const busySavingAny = editSaving || roleSaving || deptSaving || statusSaving
+
+        return (
+          <div
+            className="add-user-modal-overlay up-drawer-overlay"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget && !busySavingAny) setModal({ type: 'none' })
+            }}
           >
-            <div className="add-user-modal-heading">
-              <div>
-                <p>{t.eyebrow}</p>
-                <h3 id="up-edit-title">{t.editModalTitle}</h3>
-                <span className="up-modal-subtitle">{t.editModalSubtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="add-user-close"
-                aria-label={t.close}
-                disabled={editSaving}
-                onClick={() => setModal({ type: 'none' })}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form className="add-user-form" onSubmit={handleSaveEditUser} noValidate>
-              <label htmlFor="up-edit-display-name">{t.displayNameLabel}</label>
-              <input
-                id="up-edit-display-name"
-                type="text"
-                className={editErrorKey ? 'up-input-invalid' : undefined}
-                aria-invalid={Boolean(editErrorKey)}
-                value={editDisplayName}
-                onChange={(e) => {
-                  setEditDisplayName(e.target.value)
-                  setEditErrorKey(null)
-                  setEditSuccessKey(null)
-                }}
-                placeholder={t.displayNamePlaceholder}
-              />
-
-              <div className="up-readonly-card">
-                <h4>{t.readOnlyDetails}</h4>
-                <dl className="up-readonly-grid">
-                  <div>
-                    <dt>{t.emailLabel}</dt>
-                    <dd dir="ltr">{modal.user.email || t.notAvailable}</dd>
-                  </div>
-                  <div>
-                    <dt>{t.nationalIdLabel}</dt>
-                    <dd dir="ltr">{modal.user.national_id || t.notAvailable}</dd>
-                  </div>
-                  <div>
-                    <dt>{t.currentRoleLabel}</dt>
-                    <dd>{formatRoleLabel(modal.user.role, language)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t.currentDeptLabel}</dt>
-                    <dd>{getUserDepartmentLabel(modal.user.department_id)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t.createdAtLabel}</dt>
-                    <dd>{formatDateTime(modal.user.created_at, language)}</dd>
-                  </div>
-                  {modal.user.phone_number && (
-                    <div>
-                      <dt>{t.phoneLabel}</dt>
-                      <dd dir="ltr">{modal.user.phone_number}</dd>
-                    </div>
-                  )}
-                  <div className="up-readonly-full">
-                    <dt>{t.userIdLabel}</dt>
-                    <dd>
-                      <code dir="ltr">{modal.user.id}</code>
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              {editErrorKey && (
-                <div className="add-user-error" role="alert">
-                  {t[editErrorKey]}
+            <aside
+              className="up-drawer up-drawer-manage"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="up-manage-title"
+              dir={isAr ? 'rtl' : 'ltr'}
+            >
+              <header className="up-drawer-header">
+                <div>
+                  <p className="up-drawer-eyebrow">{t.eyebrow}</p>
+                  <h3 id="up-manage-title">{t.manageDrawerTitle}</h3>
+                  <span className="up-modal-subtitle">{t.manageDrawerSubtitle}</span>
                 </div>
-              )}
-
-              {editSuccessKey && (
-                <div className="up-callout up-callout-success" role="status">
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>{t[editSuccessKey]}</span>
-                </div>
-              )}
-
-              <div className="add-user-form-actions">
                 <button
                   type="button"
-                  className="add-user-cancel"
-                  disabled={editSaving}
+                  className="add-user-close"
+                  aria-label={t.close}
+                  disabled={busySavingAny}
                   onClick={() => setModal({ type: 'none' })}
                 >
-                  {t.cancel}
+                  <X size={18} />
                 </button>
-                <button type="submit" className="add-user-submit" disabled={editSaving}>
-                  {editSaving ? t.saving : t.saveChanges}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
+              </header>
 
-      {/* ── MODAL: FEATURE 2 — CHANGE USER ROLE ────────────────────────────── */}
-      {modal.type === 'role' && (
-        <div
-          className="add-user-modal-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !roleSaving) setModal({ type: 'none' })
-          }}
-        >
-          <section
-            className="add-user-modal up-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="up-role-title"
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
-            <div className="add-user-modal-heading">
-              <div>
-                <p>{t.eyebrow}</p>
-                <h3 id="up-role-title">{t.roleModalTitle}</h3>
-                <span className="up-modal-subtitle">{t.roleModalSubtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="add-user-close"
-                aria-label={t.close}
-                disabled={roleSaving}
-                onClick={() => setModal({ type: 'none' })}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="up-user-summary-strip">
-              <UserRound size={17} aria-hidden="true" />
-              <div>
-                <strong>{modal.user.display_name || modal.user.full_name || t.unnamedUser}</strong>
-                <span>{modal.user.email || modal.user.id}</span>
-              </div>
-            </div>
-
-            {(() => {
-              const target = modal.user
-              const isEmployee = target.role.toLowerCase() === 'employee'
-              const canPromote = isEmployee && Boolean(target.department_id)
-              const proposedRoleLabel = canPromote ? t.roleDepartmentManager : t.featureUnavailable
-
-              return (
-                <div className="up-modal-stack">
-                  <div className="up-compare-grid">
-                    <div className="up-compare-box">
-                      <span>{t.currentRole}</span>
-                      <strong>{formatRoleLabel(target.role, language)}</strong>
-                    </div>
-                    <div className="up-compare-box">
-                      <span>{t.newRole}</span>
-                      <strong>{proposedRoleLabel}</strong>
+              <div className="up-drawer-body">
+                {/* User Context Summary */}
+                <div className="up-context-banner">
+                  <div>
+                    <strong>{target.display_name || target.full_name || t.unnamedUser}</strong>
+                    <div className="up-context-meta">
+                      <span className={`users-role-pill ${getRolePillClass(target.role)}`}>
+                        {formatRoleLabel(target.role, language)}
+                      </span>
+                      <span className={`up-dept-pill ${target.department_id ? 'has-dept' : ''}`}>
+                        <Building2 size={13} aria-hidden="true" />
+                        {getUserDepartmentLabel(target.department_id)}
+                      </span>
+                      <span
+                        className={`up-status-pill is-${
+                          !hasIsActiveColumn
+                            ? 'unknown'
+                            : target.is_active === false
+                              ? 'inactive'
+                              : 'active'
+                        }`}
+                      >
+                        <span className="up-status-dot" />
+                        {!hasIsActiveColumn
+                          ? t.statusUnknown
+                          : target.is_active === false
+                            ? t.statusInactive
+                            : t.statusActive}
+                      </span>
                     </div>
                   </div>
+                </div>
 
-                  {canPromote ? (
-                    <>
+                {/* 1. USER INFORMATION */}
+                <section className="up-manage-section" aria-labelledby="up-sec-info">
+                  <div className="up-manage-section-header">
+                    <Edit3 size={16} aria-hidden="true" />
+                    <h4 id="up-sec-info">{t.sectionUserInfo}</h4>
+                  </div>
+
+                  <form className="add-user-form" onSubmit={handleSaveEditUser} noValidate>
+                    <label htmlFor="up-edit-display-name">{t.displayNameLabel}</label>
+                    <input
+                      id="up-edit-display-name"
+                      type="text"
+                      className={editErrorKey ? 'up-input-invalid' : undefined}
+                      aria-invalid={Boolean(editErrorKey)}
+                      value={editDisplayName}
+                      disabled={editSaving}
+                      onChange={(e) => {
+                        setEditDisplayName(e.target.value)
+                        setEditErrorKey(null)
+                        setEditSuccessKey(null)
+                      }}
+                      placeholder={t.displayNamePlaceholder}
+                    />
+
+                    <div className="up-readonly-card">
+                      <h4>{t.readOnlyDetails}</h4>
+                      <dl className="up-readonly-grid">
+                        <div>
+                          <dt>{t.emailLabel}</dt>
+                          <dd dir="ltr">{target.email || t.notAvailable}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.nationalIdLabel}</dt>
+                          <dd dir="ltr">{target.national_id || t.notAvailable}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.createdAtLabel}</dt>
+                          <dd>{formatDateTime(target.created_at, language)}</dd>
+                        </div>
+                        {target.phone_number && (
+                          <div>
+                            <dt>{t.phoneLabel}</dt>
+                            <dd dir="ltr">{target.phone_number}</dd>
+                          </div>
+                        )}
+                        <div className="up-readonly-full">
+                          <dt>{t.userIdLabel}</dt>
+                          <dd>
+                            <code dir="ltr">{target.id}</code>
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    {editErrorKey && (
+                      <div className="add-user-error" role="alert">
+                        {t[editErrorKey]}
+                      </div>
+                    )}
+
+                    {editSuccessKey && (
+                      <div className="up-callout up-callout-success" role="status">
+                        <CheckCircle2 size={16} aria-hidden="true" />
+                        <span>{t[editSuccessKey]}</span>
+                      </div>
+                    )}
+
+                    <div className="add-user-form-actions">
+                      <button type="submit" className="add-user-submit" disabled={editSaving}>
+                        {editSaving ? t.saving : t.saveChanges}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                {/* 2. ROLE & DEPARTMENT */}
+                <section className="up-manage-section" aria-labelledby="up-sec-role-dept">
+                  <div className="up-manage-section-header">
+                    <KeyRound size={16} aria-hidden="true" />
+                    <h4 id="up-sec-role-dept">{t.sectionRoleAndDept}</h4>
+                  </div>
+
+                  {/* Role Sub-block */}
+                  <div className="up-manage-subblock">
+                    <h5>{t.changeRole}</h5>
+                    <div className="up-compare-grid">
+                      <div className="up-compare-box">
+                        <span>{t.currentRole}</span>
+                        <strong>{formatRoleLabel(target.role, language)}</strong>
+                      </div>
+                      <div className="up-compare-box">
+                        <span>{t.newRole}</span>
+                        <strong>{targetRoleLabel}</strong>
+                      </div>
+                    </div>
+
+                    <div className="up-form-field">
+                      <label htmlFor="up-role-select">{t.selectTargetRoleLabel}</label>
+                      <select
+                        id="up-role-select"
+                        value={roleTargetRole}
+                        disabled={roleSaving || isSelf}
+                        onChange={(e) => {
+                          setRoleTargetRole(
+                            e.target.value as 'employee' | 'department_manager' | 'admin' | 'citizen',
+                          )
+                          setRoleConfirmed(false)
+                          setRoleErrorKey(null)
+                          setRoleSuccessKey(null)
+                        }}
+                      >
+                        <option value="employee">{t.roleEmployee}</option>
+                        <option value="department_manager">{t.roleDepartmentManager}</option>
+                        <option value="admin">{t.roleAdmin}</option>
+                        <option value="citizen">{t.roleCitizen}</option>
+                      </select>
+                    </div>
+
+                    {!target.department_id &&
+                      (roleTargetRole === 'employee' || roleTargetRole === 'department_manager') && (
+                        <div className="up-form-field">
+                          <label htmlFor="up-role-dept-select">{t.optionalDeptForRoleLabel}</label>
+                          <select
+                            id="up-role-dept-select"
+                            value={roleTargetDeptId}
+                            disabled={roleSaving || isSelf}
+                            onChange={(e) => setRoleTargetDeptId(e.target.value)}
+                          >
+                            <option value="">{t.keepCurrentDepartmentOption}</option>
+                            {departments.map((dept) => (
+                              <option key={dept.id} value={dept.id}>
+                                {translateDepartment(dept.name, language)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                    {isSelf ? (
+                      <div className="up-callout up-callout-warning">
+                        <AlertTriangle size={16} aria-hidden="true" />
+                        <span>{t.roleSelfChangeBlocked}</span>
+                      </div>
+                    ) : isSupportedPromote ? (
                       <div className="up-callout up-callout-info">
                         <Info size={16} aria-hidden="true" />
                         <span>{t.roleSupportedPromoteHint}</span>
                       </div>
+                    ) : currentNormalized === 'employee' &&
+                      roleTargetRole === 'department_manager' &&
+                      !target.department_id ? (
+                      <div className="up-callout up-callout-warning">
+                        <AlertTriangle size={16} aria-hidden="true" />
+                        <span>{t.roleMissingDeptBlock}</span>
+                      </div>
+                    ) : (
+                      <div className="up-callout up-callout-warning">
+                        <Lock size={16} aria-hidden="true" />
+                        <span>{t.roleUnsupportedTransitionNotice}</span>
+                      </div>
+                    )}
 
+                    {canSubmitRoleChange && (
                       <label className="up-confirm-checkbox">
                         <input
                           type="checkbox"
@@ -2649,121 +2657,46 @@ export default function UsersPermissions({
                         <span>
                           {t.roleConfirmCheckbox
                             .replace('{from}', formatRoleLabel(target.role, language))
-                            .replace('{to}', t.roleDepartmentManager)}
+                            .replace('{to}', targetRoleLabel)}
                         </span>
                       </label>
-                    </>
-                  ) : isEmployee && !target.department_id ? (
-                    <div className="up-callout up-callout-warning">
-                      <AlertTriangle size={16} aria-hidden="true" />
-                      <span>{t.roleMissingDeptBlock}</span>
-                    </div>
-                  ) : (
-                    <div className="up-callout up-callout-warning">
-                      <Lock size={16} aria-hidden="true" />
-                      <span>{t.roleUnsupportedTransitionNotice}</span>
-                    </div>
-                  )}
+                    )}
 
-                  {roleErrorKey && (
-                    <div className="add-user-error" role="alert">
-                      {t[roleErrorKey]}
-                    </div>
-                  )}
+                    {roleErrorKey && (
+                      <div className="add-user-error" role="alert">
+                        <div>{t[roleErrorKey]}</div>
+                      </div>
+                    )}
 
-                  {roleSuccessKey && (
-                    <div className="up-callout up-callout-success" role="status">
-                      <CheckCircle2 size={16} aria-hidden="true" />
-                      <span>{t[roleSuccessKey]}</span>
-                    </div>
-                  )}
+                    {roleSuccessKey && (
+                      <div className="up-callout up-callout-success" role="status">
+                        <CheckCircle2 size={16} aria-hidden="true" />
+                        <span>{t[roleSuccessKey]}</span>
+                      </div>
+                    )}
 
-                  <div className="add-user-form-actions">
-                    <button
-                      type="button"
-                      className="add-user-cancel"
-                      disabled={roleSaving}
-                      onClick={() => setModal({ type: 'none' })}
-                    >
-                      {t.cancel}
-                    </button>
-                    <button
-                      type="button"
-                      className="add-user-submit"
-                      disabled={!canPromote || !roleConfirmed || roleSaving}
-                      onClick={() => void handlePromoteRole(target)}
-                    >
-                      {roleSaving ? t.promoting : t.confirmRoleChange}
-                    </button>
+                    <div className="add-user-form-actions">
+                      <button
+                        type="button"
+                        className="add-user-submit"
+                        disabled={!canSubmitRoleChange || !roleConfirmed || roleSaving}
+                        onClick={() => void handlePromoteRole(target)}
+                      >
+                        {roleSaving ? t.promoting : t.confirmRoleChange}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )
-            })()}
-          </section>
-        </div>
-      )}
 
-      {/* ── MODAL: FEATURE 3 — ASSIGN DEPARTMENT ───────────────────────────── */}
-      {modal.type === 'department' && (
-        <div
-          className="add-user-modal-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal({ type: 'none' })
-          }}
-        >
-          <section
-            className="add-user-modal up-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="up-dept-title"
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
-            <div className="add-user-modal-heading">
-              <div>
-                <p>{t.eyebrow}</p>
-                <h3 id="up-dept-title">{t.deptModalTitle}</h3>
-                <span className="up-modal-subtitle">{t.deptModalSubtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="add-user-close"
-                aria-label={t.close}
-                onClick={() => setModal({ type: 'none' })}
-              >
-                <X size={18} />
-              </button>
-            </div>
+                  {/* Department Sub-block */}
+                  <div className="up-manage-subblock">
+                    <h5>{t.assignDepartment}</h5>
+                    {roleKey === 'admin' && (
+                      <div className="up-callout up-callout-info">
+                        <Info size={16} aria-hidden="true" />
+                        <span>{t.deptAdminRuleNote}</span>
+                      </div>
+                    )}
 
-            <div className="up-user-summary-strip">
-              <UserRound size={17} aria-hidden="true" />
-              <div>
-                <strong>{modal.user.display_name || modal.user.full_name || t.unnamedUser}</strong>
-                <span>{formatRoleLabel(modal.user.role, language)}</span>
-              </div>
-            </div>
-
-            <div className="up-modal-stack">
-              <div className="up-readonly-card">
-                <dl className="up-readonly-grid">
-                  <div className="up-readonly-full">
-                    <dt>{t.currentDepartment}</dt>
-                    <dd>{getUserDepartmentLabel(modal.user.department_id)}</dd>
-                  </div>
-                </dl>
-              </div>
-
-              {modal.user.role.toLowerCase() === 'admin' && (
-                <div className="up-callout up-callout-info">
-                  <Info size={16} aria-hidden="true" />
-                  <span>{t.deptAdminRuleNote}</span>
-                </div>
-              )}
-
-              {(() => {
-                const roleKey = modal.user.role.toLowerCase()
-                const canAssignDept = roleKey === 'employee' || roleKey === 'department_manager'
-                return (
-                  <>
                     <div className="add-user-form">
                       <label htmlFor="up-assign-dept-select">{t.newDepartment}</label>
                       {departmentsLoading ? (
@@ -2776,7 +2709,11 @@ export default function UsersPermissions({
                         <select
                           id="up-assign-dept-select"
                           value={selectedDeptId}
-                          onChange={(e) => setSelectedDeptId(e.target.value)}
+                          onChange={(e) => {
+                            setSelectedDeptId(e.target.value)
+                            setDeptErrorKey(null)
+                            setDeptSuccessKey(null)
+                          }}
                           disabled={!canAssignDept || deptSaving}
                         >
                           <option value="">{t.selectDepartmentOption}</option>
@@ -2805,407 +2742,280 @@ export default function UsersPermissions({
                     <div className="add-user-form-actions">
                       <button
                         type="button"
-                        className="add-user-cancel"
-                        disabled={deptSaving}
-                        onClick={() => setModal({ type: 'none' })}
-                      >
-                        {t.close}
-                      </button>
-                      <button
-                        type="button"
                         className="add-user-submit"
                         disabled={
                           !canAssignDept ||
                           deptSaving ||
                           (roleKey === 'department_manager' && !selectedDeptId)
                         }
-                        onClick={() => void handleSaveDepartment(modal.user)}
+                        onClick={() => void handleSaveDepartment(target)}
                       >
                         {deptSaving ? t.saving : t.saveChanges}
                       </button>
                     </div>
-                  </>
-                )
-              })()}
-            </div>
-          </section>
-        </div>
-      )}
+                  </div>
+                </section>
 
-      {/* ── MODAL: FEATURE 4 — ACTIVATE / DEACTIVATE USER ──────────────────── */}
-      {modal.type === 'status' && (
-        <div
-          className="add-user-modal-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal({ type: 'none' })
-          }}
-        >
-          <section
-            className="add-user-modal up-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="up-status-title"
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
-            <div className="add-user-modal-heading">
-              <div>
-                <p>{t.eyebrow}</p>
-                <h3 id="up-status-title">
-                  {modal.user.is_active === false
-                    ? t.statusModalTitleActivate
-                    : t.statusModalTitleDeactivate}
-                </h3>
-                <span className="up-modal-subtitle">{t.statusModalSubtitle}</span>
+                {/* 3. ACCOUNT STATUS */}
+                <section className="up-manage-section" aria-labelledby="up-sec-status">
+                  <div className="up-manage-section-header">
+                    {target.is_active === false ? (
+                      <UserCheck size={16} aria-hidden="true" />
+                    ) : (
+                      <UserX size={16} aria-hidden="true" />
+                    )}
+                    <h4 id="up-sec-status">{t.sectionAccountStatus}</h4>
+                  </div>
+
+                  <div className="up-compare-grid">
+                    <div className="up-compare-box">
+                      <span>{t.currentAccountStatus}</span>
+                      <strong>
+                        {!hasIsActiveColumn
+                          ? t.statusUnknown
+                          : target.is_active === false
+                            ? t.statusInactive
+                            : t.statusActive}
+                      </strong>
+                    </div>
+                    <div className="up-compare-box">
+                      <span>{t.targetAccountStatus}</span>
+                      <strong>
+                        {isCitizen
+                          ? target.is_active === false
+                            ? t.statusActive
+                            : t.statusInactive
+                          : t.notAvailable}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {!isCitizen ? (
+                    <div className="up-callout up-callout-info">
+                      <Info size={16} aria-hidden="true" />
+                      <span>{t.statusCitizenOnlyNote}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="up-callout up-callout-info">
+                        <Info size={16} aria-hidden="true" />
+                        <span>{t.deactivateWarning}</span>
+                      </div>
+
+                      {!hasIsActiveColumn && (
+                        <div className="up-callout up-callout-warning">
+                          <AlertTriangle size={16} aria-hidden="true" />
+                          <span>{t.statusMissingColNotice}</span>
+                        </div>
+                      )}
+
+                      {statusErrorKey && (
+                        <div className="add-user-error" role="alert">
+                          {t[statusErrorKey]}
+                        </div>
+                      )}
+
+                      {statusSuccessKey && (
+                        <div className="up-callout up-callout-success" role="status">
+                          <CheckCircle2 size={16} aria-hidden="true" />
+                          <span>{t[statusSuccessKey]}</span>
+                        </div>
+                      )}
+
+                      <div className="add-user-form-actions">
+                        <button
+                          type="button"
+                          className="add-user-submit"
+                          disabled={!hasIsActiveColumn || statusSaving}
+                          onClick={() => void handleToggleStatus(target)}
+                        >
+                          {statusSaving
+                            ? t.saving
+                            : target.is_active === false
+                              ? t.activateAccount
+                              : t.deactivateAccount}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </section>
+
+                {/* 4. PERMISSIONS & ACTIVITY HISTORY */}
+                <section className="up-manage-section" aria-labelledby="up-sec-perms-activity">
+                  <div className="up-manage-section-header">
+                    <ShieldCheck size={16} aria-hidden="true" />
+                    <h4 id="up-sec-perms-activity">{t.sectionPermissionsAndActivity}</h4>
+                  </div>
+
+                  {/* Accordion: Effective Permissions */}
+                  <div className="up-accordion">
+                    <button
+                      type="button"
+                      className="up-accordion-trigger"
+                      aria-expanded={showManagePermissions}
+                      onClick={() => setShowManagePermissions((prev) => !prev)}
+                    >
+                      <span className="up-accordion-title">
+                        <ShieldCheck size={15} aria-hidden="true" />
+                        <span>{t.permissionsModalTitle}</span>
+                      </span>
+                      <ChevronDown
+                        size={16}
+                        className={showManagePermissions ? 'up-chevron-open' : undefined}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {showManagePermissions && (
+                      <div className="up-accordion-panel">
+                        <div className="up-callout up-callout-info">
+                          <Info size={16} aria-hidden="true" />
+                          <span>{t.permissionsAccuracyBanner}</span>
+                        </div>
+
+                        {target.is_active === false && (
+                          <div className="up-callout up-callout-danger">
+                            <ShieldAlert size={16} aria-hidden="true" />
+                            <span>{t.inactiveOverrideWarning}</span>
+                          </div>
+                        )}
+
+                        {!hasIsActiveColumn && (
+                          <div className="up-callout up-callout-warning">
+                            <AlertTriangle size={16} aria-hidden="true" />
+                            <span>{t.schemaActiveUnknownNote}</span>
+                          </div>
+                        )}
+
+                        {roleKey === 'authority' && (
+                          <div className="up-callout up-callout-warning">
+                            <AlertTriangle size={16} aria-hidden="true" />
+                            <span>{t.legacyAuthorityNote}</span>
+                          </div>
+                        )}
+
+                        {['department_manager', 'employee', 'authority'].includes(roleKey) &&
+                          !target.department_id && (
+                            <div className="up-callout up-callout-warning">
+                              <AlertTriangle size={16} aria-hidden="true" />
+                              <span>{t.missingDeptStaffWarning}</span>
+                            </div>
+                          )}
+
+                        <div className="up-perm-categories">
+                          {buildVerifiedPermissions(target, hasIsActiveColumn, language).map(
+                            (category) => (
+                              <section key={category.id} className="up-perm-category-card">
+                                <h4>{category.title}</h4>
+                                <ul className="up-perm-list">
+                                  {category.items.map((item) => (
+                                    <li key={item.id} className="up-perm-row">
+                                      <div className="up-perm-info">
+                                        <span className="up-perm-label">{item.label}</span>
+                                      </div>
+                                      <span className={`up-perm-badge is-${item.status}`}>
+                                        {item.status === 'granted'
+                                          ? t.permGranted
+                                          : item.status === 'denied'
+                                            ? t.permDenied
+                                            : item.status === 'scoped'
+                                              ? t.permScoped
+                                              : t.permUnknown}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </section>
+                            ),
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Accordion: Activity History */}
+                  <div className="up-accordion">
+                    <button
+                      type="button"
+                      className="up-accordion-trigger"
+                      aria-expanded={showManageActivity}
+                      onClick={() => setShowManageActivity((prev) => !prev)}
+                    >
+                      <span className="up-accordion-title">
+                        <History size={15} aria-hidden="true" />
+                        <span>{t.activityHistory}</span>
+                      </span>
+                      <ChevronDown
+                        size={16}
+                        className={showManageActivity ? 'up-chevron-open' : undefined}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {showManageActivity && (
+                      <div className="up-accordion-panel">
+                        <div className="up-readonly-card">
+                          <h4>{t.profileMetadataSection}</h4>
+                          <dl className="up-readonly-grid">
+                            <div>
+                              <dt>{t.createdAtLabel}</dt>
+                              <dd>
+                                <Clock3
+                                  size={13}
+                                  style={{ verticalAlign: 'middle', marginInlineEnd: 5 }}
+                                />
+                                {formatDateTime(target.created_at, language)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{t.currentRoleLabel}</dt>
+                              <dd>{formatRoleLabel(target.role, language)}</dd>
+                            </div>
+                          </dl>
+                        </div>
+
+                        <div className="up-callout up-callout-warning">
+                          <Lock size={16} aria-hidden="true" />
+                          <div>
+                            <strong>{t.featureUnavailable}</strong>
+                            <p style={{ margin: '4px 0 0' }}>{t.activityUnavailableDesc}</p>
+                          </div>
+                        </div>
+
+                        <div className="up-activity-empty-card">
+                          <Activity size={28} strokeWidth={1.6} aria-hidden="true" />
+                          <h4>{t.noActivityFound}</h4>
+                          <p>{t.expectedAuditFieldsTitle}</p>
+                          <div className="up-audit-schema-chips">
+                            <span>{t.colTimestamp}</span>
+                            <span>{t.colAction}</span>
+                            <span>{t.colActor}</span>
+                            <span>{t.colTarget}</span>
+                            <span>{t.colPrevValue}</span>
+                            <span>{t.colNewValue}</span>
+                            <span>{t.colReason}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
               </div>
-              <button
-                type="button"
-                className="add-user-close"
-                aria-label={t.close}
-                onClick={() => setModal({ type: 'none' })}
-              >
-                <X size={18} />
-              </button>
-            </div>
 
-            <div className="up-user-summary-strip">
-              <UserRound size={17} aria-hidden="true" />
-              <div>
-                <strong>{modal.user.display_name || modal.user.full_name || t.unnamedUser}</strong>
-                <span>{modal.user.email || modal.user.id}</span>
-              </div>
-            </div>
-
-            <div className="up-modal-stack">
-              <div className="up-compare-grid">
-                <div className="up-compare-box">
-                  <span>{t.currentAccountStatus}</span>
-                  <strong>
-                    {!hasIsActiveColumn
-                      ? t.statusUnknown
-                      : modal.user.is_active === false
-                        ? t.statusInactive
-                        : t.statusActive}
-                  </strong>
-                </div>
-                <div className="up-compare-box">
-                  <span>{t.targetAccountStatus}</span>
-                  <strong>
-                    {modal.user.is_active === false ? t.statusActive : t.statusInactive}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="up-callout up-callout-info">
-                <Info size={16} aria-hidden="true" />
-                <span>{t.deactivateWarning}</span>
-              </div>
-
-              {!hasIsActiveColumn && (
-                <div className="up-callout up-callout-warning">
-                  <AlertTriangle size={16} aria-hidden="true" />
-                  <span>{t.statusMissingColNotice}</span>
-                </div>
-              )}
-
-              {modal.user.id === user.id && modal.user.is_active !== false && (
-                <div className="up-callout up-callout-warning">
-                  <AlertTriangle size={16} aria-hidden="true" />
-                  <span>
-                    {isAr
-                      ? 'لا يمكنك إيقاف حسابك الحالي.'
-                      : 'You cannot deactivate your own administrator account.'}
-                  </span>
-                </div>
-              )}
-
-              {statusErrorKey && (
-                <div className="add-user-error" role="alert">
-                  {t[statusErrorKey]}
-                </div>
-              )}
-
-              {statusSuccessKey && (
-                <div className="up-callout up-callout-success" role="status">
-                  <CheckCircle2 size={16} aria-hidden="true" />
-                  <span>{t[statusSuccessKey]}</span>
-                </div>
-              )}
-
-              <div className="add-user-form-actions">
+              <footer className="up-drawer-footer">
                 <button
                   type="button"
                   className="add-user-cancel"
-                  disabled={statusSaving}
+                  disabled={busySavingAny}
                   onClick={() => setModal({ type: 'none' })}
                 >
-                  {t.cancel}
+                  {t.close}
                 </button>
-                <button
-                  type="button"
-                  className="add-user-submit"
-                  disabled={
-                    !hasIsActiveColumn ||
-                    statusSaving ||
-                    (modal.user.id === user.id && modal.user.is_active !== false)
-                  }
-                  onClick={() => void handleToggleStatus(modal.user)}
-                >
-                  {statusSaving
-                    ? t.saving
-                    : modal.user.is_active === false
-                      ? t.activateAccount
-                      : t.deactivateAccount}
-                </button>
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {/* ── DRAWER: FEATURE 5 — VIEW EFFECTIVE PERMISSIONS ─────────────────── */}
-      {modal.type === 'permissions' && (
-        <div
-          className="add-user-modal-overlay up-drawer-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal({ type: 'none' })
-          }}
-        >
-          <aside
-            className="up-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="up-perms-title"
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
-            <header className="up-drawer-header">
-              <div>
-                <p className="up-drawer-eyebrow">{t.eyebrow}</p>
-                <h3 id="up-perms-title">{t.permissionsModalTitle}</h3>
-                <span className="up-modal-subtitle">{t.permissionsModalSubtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="add-user-close"
-                aria-label={t.close}
-                onClick={() => setModal({ type: 'none' })}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <div className="up-drawer-body">
-              <div className="up-context-banner">
-                <div>
-                  <strong>{modal.user.display_name || modal.user.full_name || t.unnamedUser}</strong>
-                  <div className="up-context-meta">
-                    <span className={`users-role-pill ${getRolePillClass(modal.user.role)}`}>
-                      {formatRoleLabel(modal.user.role, language)}
-                    </span>
-                    <span className="up-dept-pill has-dept">
-                      <Building2 size={13} aria-hidden="true" />
-                      {getUserDepartmentLabel(modal.user.department_id)}
-                    </span>
-                    <span
-                      className={`up-status-pill is-${
-                        !hasIsActiveColumn
-                          ? 'unknown'
-                          : modal.user.is_active === false
-                            ? 'inactive'
-                            : 'active'
-                      }`}
-                    >
-                      <span className="up-status-dot" />
-                      {!hasIsActiveColumn
-                        ? t.statusUnknown
-                        : modal.user.is_active === false
-                          ? t.statusInactive
-                          : t.statusActive}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="up-callout up-callout-info">
-                <Info size={16} aria-hidden="true" />
-                <span>{t.permissionsAccuracyBanner}</span>
-              </div>
-
-              {modal.user.is_active === false && (
-                <div className="up-callout up-callout-danger">
-                  <ShieldAlert size={16} aria-hidden="true" />
-                  <span>{t.inactiveOverrideWarning}</span>
-                </div>
-              )}
-
-              {!hasIsActiveColumn && (
-                <div className="up-callout up-callout-warning">
-                  <AlertTriangle size={16} aria-hidden="true" />
-                  <span>{t.schemaActiveUnknownNote}</span>
-                </div>
-              )}
-
-              {modal.user.role.toLowerCase() === 'authority' && (
-                <div className="up-callout up-callout-warning">
-                  <AlertTriangle size={16} aria-hidden="true" />
-                  <span>{t.legacyAuthorityNote}</span>
-                </div>
-              )}
-
-              {['department_manager', 'employee', 'authority'].includes(
-                modal.user.role.toLowerCase(),
-              ) &&
-                !modal.user.department_id && (
-                  <div className="up-callout up-callout-warning">
-                    <AlertTriangle size={16} aria-hidden="true" />
-                    <span>{t.missingDeptStaffWarning}</span>
-                  </div>
-                )}
-
-              <div className="up-perm-categories">
-                {buildVerifiedPermissions(modal.user, hasIsActiveColumn, language).map(
-                  (category) => (
-                    <section key={category.id} className="up-perm-category-card">
-                      <h4>{category.title}</h4>
-                      <ul className="up-perm-list">
-                        {category.items.map((item) => (
-                          <li key={item.id} className="up-perm-row">
-                            <div className="up-perm-info">
-                              <span className="up-perm-label">{item.label}</span>
-                              <small className="up-perm-source" dir="ltr">
-                                {item.source}
-                              </small>
-                              {item.detail && <small className="up-perm-detail">{item.detail}</small>}
-                            </div>
-                            <span className={`up-perm-badge is-${item.status}`}>
-                              {item.status === 'granted'
-                                ? t.permGranted
-                                : item.status === 'denied'
-                                  ? t.permDenied
-                                  : item.status === 'scoped'
-                                    ? t.permScoped
-                                    : t.permUnknown}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ),
-                )}
-              </div>
-            </div>
-
-            <footer className="up-drawer-footer">
-              <button
-                type="button"
-                className="add-user-cancel"
-                onClick={() => setModal({ type: 'none' })}
-              >
-                {t.close}
-              </button>
-            </footer>
-          </aside>
-        </div>
-      )}
-
-      {/* ── DRAWER: FEATURE 6 — USER ACTIVITY HISTORY / AUDIT TRAIL ────────── */}
-      {modal.type === 'activity' && (
-        <div
-          className="add-user-modal-overlay up-drawer-overlay"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setModal({ type: 'none' })
-          }}
-        >
-          <aside
-            className="up-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="up-activity-title"
-            dir={isAr ? 'rtl' : 'ltr'}
-          >
-            <header className="up-drawer-header">
-              <div>
-                <p className="up-drawer-eyebrow">{t.eyebrow}</p>
-                <h3 id="up-activity-title">{t.activityModalTitle}</h3>
-                <span className="up-modal-subtitle">{t.activityModalSubtitle}</span>
-              </div>
-              <button
-                type="button"
-                className="add-user-close"
-                aria-label={t.close}
-                onClick={() => setModal({ type: 'none' })}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <div className="up-drawer-body">
-              <div className="up-user-summary-strip">
-                <UserRound size={17} aria-hidden="true" />
-                <div>
-                  <strong>{modal.user.display_name || modal.user.full_name || t.unnamedUser}</strong>
-                  <span>
-                    <Mail size={12} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
-                    {modal.user.email || modal.user.id}
-                  </span>
-                </div>
-              </div>
-
-              {/* Recorded Profile Metadata (Real DB field, not fabricated audit) */}
-              <section className="up-readonly-card">
-                <h4>{t.profileMetadataSection}</h4>
-                <dl className="up-readonly-grid">
-                  <div>
-                    <dt>{t.createdAtLabel}</dt>
-                    <dd>
-                      <Clock3 size={13} style={{ verticalAlign: 'middle', marginInlineEnd: 5 }} />
-                      {formatDateTime(modal.user.created_at, language)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t.currentRoleLabel}</dt>
-                    <dd>{formatRoleLabel(modal.user.role, language)}</dd>
-                  </div>
-                </dl>
-              </section>
-
-              {/* Unavailable Audit Trail Notice */}
-              <div className="up-callout up-callout-warning">
-                <Lock size={16} aria-hidden="true" />
-                <div>
-                  <strong>{t.featureUnavailable}</strong>
-                  <p style={{ margin: '4px 0 0' }}>{t.activityUnavailableDesc}</p>
-                </div>
-              </div>
-
-              {/* Empty Structured Audit View */}
-              <div className="up-activity-empty-card">
-                <Activity size={28} strokeWidth={1.6} aria-hidden="true" />
-                <h4>{t.noActivityFound}</h4>
-                <p>{t.expectedAuditFieldsTitle}</p>
-                <div className="up-audit-schema-chips">
-                  <span>{t.colTimestamp}</span>
-                  <span>{t.colAction}</span>
-                  <span>{t.colActor}</span>
-                  <span>{t.colTarget}</span>
-                  <span>{t.colPrevValue}</span>
-                  <span>{t.colNewValue}</span>
-                  <span>{t.colReason}</span>
-                </div>
-              </div>
-            </div>
-
-            <footer className="up-drawer-footer">
-              <button
-                type="button"
-                className="add-user-cancel"
-                onClick={() => setModal({ type: 'none' })}
-              >
-                {t.close}
-              </button>
-            </footer>
-          </aside>
-        </div>
-      )}
+              </footer>
+            </aside>
+          </div>
+        )
+      })()}
     </section>
   )
 }

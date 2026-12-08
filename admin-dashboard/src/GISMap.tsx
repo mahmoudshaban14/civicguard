@@ -22,6 +22,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import {
+  filterReportsForStaffRole,
+  isAdminRole,
+  isStaffRole,
+  normalizeRole,
+} from './lib/roles'
 import { adminApiClient } from './lib/api'
 import DuplicatesPanel from './DuplicatesPanel'
 import 'leaflet/dist/leaflet.css'
@@ -42,6 +48,7 @@ type Report = {
   status: string | null
   severity: string | null
   department: string | null
+  assigned_department_id?: string | null
   created_at: string
   latitude: number | null
   longitude: number | null
@@ -627,7 +634,20 @@ function formatDate(value: string, language: Language): string {
   })
 }
 
-function GISMap({ language }: { language: Language }) {
+function GISMap({
+  language,
+  userRole = 'admin',
+  userDepartmentId = null,
+  assignedReportIds,
+}: {
+  language: Language
+  userRole?: string
+  userId?: string
+  userDepartmentId?: string | null
+  assignedReportIds?: ReadonlySet<string>
+}) {
+  const effectiveRole = normalizeRole(userRole)
+  const isAdmin = isAdminRole(effectiveRole)
   const t = (key: TranslationKey) => getTranslation(language, key)
   const [governorates, setGovernorates] =
     useState<GovernoratesData | null>(null)
@@ -663,6 +683,7 @@ function GISMap({ language }: { language: Language }) {
   }, [])
 
   const [reports, setReports] = useState<Report[]>([])
+  const [localAssignedReportIds, setLocalAssignedReportIds] = useState<Set<string>>(() => new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -703,12 +724,17 @@ function GISMap({ language }: { language: Language }) {
         throw new Error('Your session has expired. Please sign in again.')
       }
 
-      const res = await adminApiClient<{ reports: Report[] }>(
-        '/v1/authority/reports?limit=1000',
-        { token },
-      )
+      const [res, woRes] = await Promise.all([
+        adminApiClient<{ reports: Report[] }>('/v1/authority/reports?limit=1000', { token }),
+        effectiveRole === 'employee' && !assignedReportIds
+          ? adminApiClient<{ work_orders: Array<{ report_id: string }> }>('/v1/work-orders?limit=100', { token })
+          : Promise.resolve(null),
+      ])
 
       setReports(res.reports ?? [])
+      if (woRes) {
+        setLocalAssignedReportIds(new Set((woRes.work_orders ?? []).map((w) => w.report_id).filter(Boolean)))
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to load reports.',
@@ -730,11 +756,18 @@ function GISMap({ language }: { language: Language }) {
         if (!token) {
           throw new Error('Your session has expired. Please sign in again.')
         }
-        const res = await adminApiClient<{ reports: Report[] }>(
-          '/v1/authority/reports?limit=1000',
-          { token },
-        )
-        if (!cancelled) setReports(res.reports ?? [])
+        const [res, woRes] = await Promise.all([
+          adminApiClient<{ reports: Report[] }>('/v1/authority/reports?limit=1000', { token }),
+          effectiveRole === 'employee' && !assignedReportIds
+            ? adminApiClient<{ work_orders: Array<{ report_id: string }> }>('/v1/work-orders?limit=100', { token })
+            : Promise.resolve(null),
+        ])
+        if (!cancelled) {
+          setReports(res.reports ?? [])
+          if (woRes) {
+            setLocalAssignedReportIds(new Set((woRes.work_orders ?? []).map((w) => w.report_id).filter(Boolean)))
+          }
+        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -1157,13 +1190,25 @@ const areasWithGovernorates = useMemo(() => {
     areas?.features.find(
       (feature) => feature.properties.shapeID === areaFilter,
     ) ?? null
+  const effectiveAssignedIds = assignedReportIds ?? localAssignedReportIds
+
+  const roleVisibleReports = useMemo(
+    () =>
+      filterReportsForStaffRole(reports, {
+        role: effectiveRole,
+        departmentId: userDepartmentId,
+        assignedReportIds: effectiveAssignedIds,
+      }),
+    [reports, effectiveRole, userDepartmentId, effectiveAssignedIds],
+  )
+
   const filteredReports = useMemo(() => {
     const selectedGovernorate =
       governorates?.features.find(
         (feature) => feature.properties.name === governorateFilter,
       ) ?? null
 
-    return reports.filter((report) => {
+    return roleVisibleReports.filter((report) => {
       if (statusFilter !== 'all' && report.status !== statusFilter) {
         return false
       }
@@ -1221,7 +1266,7 @@ const areasWithGovernorates = useMemo(() => {
       return true
     })
   }, [
-    reports,
+    roleVisibleReports,
     statusFilter,
     categoryFilter,
     severityFilter,
@@ -1262,8 +1307,8 @@ const areasWithGovernorates = useMemo(() => {
         .eq('id', user.id)
         .single()
 
-      if (profileError || profile?.role !== 'admin') {
-        throw new Error('Administrator access is required.')
+      if (profileError || !isStaffRole(profile?.role)) {
+        throw new Error('Staff access is required to view report images.')
       }
 
       const { data, error: storageError } = await supabase.storage
@@ -1321,7 +1366,7 @@ const areasWithGovernorates = useMemo(() => {
           token,
           body: JSON.stringify({
             status: editStatus,
-            department: editDepartment || null,
+            ...(isAdmin ? { department: editDepartment || null } : {}),
             note: `Status updated to ${editStatus} via GIS Map`,
           }),
         },
@@ -1339,7 +1384,7 @@ const areasWithGovernorates = useMemo(() => {
     } catch (err: unknown) {
       console.error('[CivicGuard] Save report failed:', err)
 
-      const errorMessage =
+      const rawMsg =
         err instanceof Error
           ? err.message
           : typeof err === 'object' &&
@@ -1347,11 +1392,15 @@ const areasWithGovernorates = useMemo(() => {
               'message' in err &&
               typeof err.message === 'string'
             ? err.message
-            : language === 'ar'
-              ? '\u062a\u0639\u0630\u0631 \u062d\u0641\u0638 \u0627\u0644\u062a\u063a\u064a\u064a\u0631\u0627\u062a.'
-              : 'Unable to save changes.'
+            : ''
+      const sanitizedMsg =
+        !rawMsg || /request failed with status/i.test(rawMsg)
+          ? language === 'ar'
+            ? '\u062a\u0639\u0630\u0631 \u062d\u0641\u0638 \u0627\u0644\u062a\u063a\u064a\u064a\u0631\u0627\u062a.'
+            : 'Unable to save changes.'
+          : rawMsg
 
-      setSaveError(errorMessage)
+      setSaveError(sanitizedMsg)
 } finally {
       setSavingChanges(false)
     }
@@ -1441,8 +1490,8 @@ const areasWithGovernorates = useMemo(() => {
           </strong>
           <span className="gis-kpi-meta">
             {language === 'ar'
-              ? `من إجمالي ${formatNumber(reports.length, language)} بلاغ`
-              : `Of ${formatNumber(reports.length, language)} loaded reports`}
+              ? `من إجمالي ${formatNumber(roleVisibleReports.length, language)} بلاغ`
+              : `Of ${formatNumber(roleVisibleReports.length, language)} accessible reports`}
           </span>
         </article>
 
@@ -1458,7 +1507,7 @@ const areasWithGovernorates = useMemo(() => {
           </strong>
           <span className="gis-kpi-meta">
             {language === 'ar'
-              ? `${formatNumber(mappedShare, language)}٪ إحداثيات محددة`
+              ? `${formatNumber(mappedShare, language)}% إحداثيات محددة`
               : `${formatNumber(mappedShare, language)}% geo-located`}
           </span>
         </article>
@@ -1705,9 +1754,9 @@ const areasWithGovernorates = useMemo(() => {
 
       {error && (
         <div className="gis-error" role="alert">
-          <strong>Could not load reports.</strong>
+          <strong>{getTranslation(language, 'mapLoadError')}</strong>
           <p>{error}</p>
-          <p>Check your session, Supabase configuration, and admin RLS policies.</p>
+          <p>{getTranslation(language, 'mapLoadHelp')}</p>
         </div>
       )}
 
@@ -2109,7 +2158,7 @@ const areasWithGovernorates = useMemo(() => {
               <FilterDropdown
                 label={getTranslation(language, 'department')}
                 value={editDepartment}
-                disabled={savingChanges}
+                disabled={savingChanges || !isAdmin}
                 onChange={(value) => {
                   setEditDepartment(value)
                   setSaveError('')

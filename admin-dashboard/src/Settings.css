@@ -4,7 +4,7 @@
    Respects [data-theme="dark"] on <html>.
    ============================================================ */
 
-/* ── Page header ──────────────────────────────────────────── */
+/* -- Page header -------------------------------------------- */
 .settings-page {
   display: flex;
   flex-direction: column;
@@ -47,7 +47,7 @@
   line-height: 1.6;
 }
 
-/* ── Layout ───────────────────────────────────────────────── */
+/* -- Layout ------------------------------------------------- */
 .settings-layout {
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -60,12 +60,12 @@
   align-items: start;
 }
 
-/* ── Mobile nav toggle (hidden on desktop) ────────────────── */
+/* -- Mobile nav toggle (hidden on desktop) ------------------ */
 .settings-mobile-nav-toggle {
   display: none;
 }
 
-/* ── Sidebar nav ─────────────────────────────────────────── */
+/* -- Sidebar nav ------------------------------------------- */
 .settings-nav {
   display: flex;
   flex-direction: column;
@@ -122,12 +122,12 @@
   opacity: 1;
 }
 
-/* ── Content area ─────────────────────────────────────────── */
+/* -- Content area ------------------------------------------- */
 .settings-content {
   margin-inline-start: 24px;
 }
 
-/* ── Section ─────────────────────────────────────────────── */
+/* -- Section ----------------------------------------------- */
 .settings-section {
   display: flex;
   flex-direction: column;
@@ -158,7 +158,7 @@
   line-height: 1.6;
 }
 
-/* ── Card ─────────────────────────────────────────────────── */
+/* -- Card --------------------------------------------------- */
 .settings-card {
   background: var(--cg-surface, #fff);
   border: 1px solid var(--cg-border, #E8EDF4);
@@ -199,7 +199,7 @@
   background: rgba(127, 29, 29, 0.15);
 }
 
-/* ── Avatar row ───────────────────────────────────────────── */
+/* -- Avatar row --------------------------------------------- */
 .settings-avatar-row {
   display: flex;
   align-items: center;
@@ -253,7 +253,7 @@
   text-overflow: ellipsis;
 }
 
-/* ── Form ─────────────────────────────────────────────────── */
+/* -- Form --------------------------------------------------- */
 .settings-form {
   display: flex;
   flex-direction: column;
@@ -367,7 +367,7 @@
   padding: 4px 0;
 }
 
-/* ── Alerts ───────────────────────────────────────────────── */
+/* -- Alerts ------------------------------------------------- */
 .settings-alert {
   display: flex;
   align-items: center;
@@ -402,7 +402,7 @@
   color: #FCA5A5;
 }
 
-/* ── Notice ───────────────────────────────────────────────── */
+/* -- Notice ------------------------------------------------- */
 .settings-notice {
   display: flex;
   align-items: flex-start;
@@ -443,14 +443,14 @@
   color: #FCD34D;
 }
 
-/* ── Form actions ─────────────────────────────────────────── */
+/* -- Form actions ------------------------------------------- */
 .settings-form-actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-/* ── Buttons ──────────────────────────────────────────────── */
+/* -- Buttons ------------------------------------------------ */
 .settings-btn-primary {
   height: 40px;
   padding: 0 20px;
@@ -539,7 +539,7 @@
   cursor: not-allowed;
 }
 
-/* ── Option group (language) ──────────────────────────────── */
+/* -- Option group (language) -------------------------------- */
 .settings-option-group {
   display: flex;
   gap: 10px;
@@ -582,7 +582,7 @@
   color: #93C5FD;
 }
 
-/* ── Theme buttons ────────────────────────────────────────── */
+/* -- Theme buttons ------------------------------------------ */
 .settings-theme-group {
   display: flex;
   gap: 10px;
@@ -635,7 +635,7 @@
   color: #93C5FD;
 }
 
-/* ── Toggle (notifications) ────────────────────────────────── */
+/* -- Toggle (notifications) ---------------------------------- */
 .settings-toggle-row {
   display: flex;
   align-items: center;
@@ -703,7 +703,7 @@
   inset-inline-start: 23px;
 }
 
-/* ── Meta list (privacy) ──────────────────────────────────── */
+/* -- Meta list (privacy) ------------------------------------ */
 .settings-meta-list {
   display: flex;
   flex-direction: column;
@@ -750,7 +750,7 @@
   color: var(--cg-text-muted, #8490A3);
 }
 
-/* ── Dark mode surface overrides ──────────────────────────── */
+/* -- Dark mode surface overrides ---------------------------- */
 [data-theme="dark"] .settings-page {
   background: #0F172A;
   color: #E2E8F0;
@@ -796,7 +796,7 @@
   background: rgba(127, 29, 29, 0.12);
 }
 
-/* ── Utility ──────────────────────────────────────────────── */
+/* -- Utility ------------------------------------------------ */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -819,7 +819,7 @@
   transform: rotate(90deg);
 }
 
-/* ── Mobile responsive ────────────────────────────────────── */
+/* -- Mobile responsive -------------------------------------- */
 @media (max-width: 760px) {
   .settings-layout {
     grid-template-columns: 1fr;

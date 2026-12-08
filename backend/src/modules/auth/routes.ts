@@ -8,12 +8,16 @@ import {
   promoteUserParamsSchema,
   promoteUserBodySchema,
   updateUserBodySchema,
+  updateUserRoleBodySchema,
+  updateUserStatusBodySchema,
 } from './schema.js';
 import {
   loginWithIdentifier,
   createManagedUser,
   promoteUser,
   updateManagedUser,
+  updateUserRole,
+  updateCitizenAccountStatus,
 } from './service.js';
 
 import { requireAuth } from '../../middleware/auth.js';
@@ -87,6 +91,69 @@ authRouter.patch(
       const result = await promoteUser(req.params.id as string, req.body);
       res.setHeader('Cache-Control', 'no-store');
       res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// PATCH /v1/auth/users/:id/role
+// Only an authenticated administrator may change a user's role across approved roles.
+authRouter.patch(
+  '/users/:id/role',
+  requireAuth,
+  requireRole('admin'),
+  validate({ params: promoteUserParamsSchema, body: updateUserRoleBodySchema }),
+  async (req, res, next) => {
+    try {
+      const result = await updateUserRole(req.user!.id, req.params.id as string, req.body);
+      req.log?.info(
+        {
+          event: 'user_role_changed',
+          actorId: req.user!.id,
+          targetUserId: req.params.id,
+          previousRole: result.previous_role,
+          newRole: result.user.role,
+          departmentId: result.user.department_id ?? null,
+        },
+        'Administrator updated user role',
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ user: result.user });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// PATCH /v1/auth/users/:id/status
+// Only an authenticated administrator may activate or deactivate a citizen account.
+authRouter.patch(
+  '/users/:id/status',
+  requireAuth,
+  requireRole('admin'),
+  validate({ params: promoteUserParamsSchema, body: updateUserStatusBodySchema }),
+  async (req, res, next) => {
+    try {
+      const result = await updateCitizenAccountStatus(
+        req.user!.id,
+        req.params.id as string,
+        req.body,
+      );
+      req.log?.info(
+        {
+          event: 'citizen_account_status_updated',
+          actorId: req.user!.id,
+          targetUserId: req.params.id,
+          previousIsActive: result.previous_is_active,
+          newIsActive: result.user.is_active,
+          changed: result.changed,
+          timestamp: new Date().toISOString(),
+        },
+        'Administrator updated citizen account status',
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ user: result.user });
     } catch (err) {
       next(err);
     }
