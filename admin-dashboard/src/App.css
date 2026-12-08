@@ -2797,7 +2797,7 @@ html[dir="ltr"] .dashboard .reports-heading-copy .page-description {
 }
 
 /* =====================================================
-   CivicGuard GIS page Ã¢â‚¬â€ aligned with Reports page
+   CivicGuard GIS page â€” aligned with Reports page
    ===================================================== */
 
 .dashboard .gis-section {
@@ -3228,7 +3228,7 @@ html[dir="ltr"] .dashboard .gis-table td {
   }
 }
 
-/* GIS header Ã¢â‚¬â€ match the Reports page heading */
+/* GIS header â€” match the Reports page heading */
 .dashboard .gis-header {
   display: flex;
   align-items: center;
@@ -4417,7 +4417,7 @@ html[dir="ltr"] .dashboard .notifications-page .notification-content {
 }
 
 
-/* Analytics header â€” match Reports and GIS command-center headers */
+/* Analytics header — match Reports and GIS command-center headers */
 .dashboard .analytics-page .analytics-heading {
   display: flex;
   align-items: center;
@@ -4844,7 +4844,7 @@ html[dir="ltr"] .dashboard .notifications-page .notification-content {
     grid-template-columns: 1fr;
   }
 }
-/* Users & Permissions â€” match Reports, GIS and Notifications headers */
+/* Users & Permissions — match Reports, GIS and Notifications headers */
 .dashboard .users-permissions-heading {
   background: linear-gradient(120deg, #10243d 0%, #183957 100%) !important;
   border: 0 !important;

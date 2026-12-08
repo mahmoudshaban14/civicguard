@@ -5,11 +5,12 @@ import {
   ShieldCheck, Eye, ChevronDown, FileText,
   RotateCcw, Filter, Image as ImageIcon,
   CheckCircle2, AlertCircle, ExternalLink, RefreshCw, Layers,
-  UserPlus, Ban, ThumbsUp, ThumbsDown,
+  UserPlus, Ban, ThumbsUp, ThumbsDown, Play, Upload,
 } from 'lucide-react'
 import type { Language } from './i18n'
 import { translateCategory, translateDepartment } from './i18n'
 import { adminApiClient } from './lib/api'
+import { canManageWorkOrders, isAdminRole, normalizeRole } from './lib/roles'
 import { supabase } from './lib/supabase'
 import './WorkOrders.css'
 
@@ -141,6 +142,9 @@ export type WorkOrdersProps = {
   reports: Report[]
   reportsLoading: boolean
   reportsError: string
+  userRole?: string
+  currentUserId?: string
+  userDepartmentId?: string | null
 }
 
 const copy = {
@@ -190,6 +194,12 @@ const copy = {
     woDeptLabel: 'Responsible Department',
     woAssigneeLabel: 'Assign Field Employee (Optional)',
     woNoEmployees: 'No active employees in this department',
+    loadingEmployees: 'Loading department employees...',
+    employeesLoadError: 'Unable to load department employees',
+    workOrdersLoadError: 'Unable to load work orders. Please try again.',
+    workOrderDetailsLoadError: 'Unable to load work order details. Please try again.',
+    workOrderCreateError: 'Unable to create the work order. Please try again.',
+    workOrderActionError: 'The requested action could not be completed. Please try again.',
     woPriorityLabel: 'Priority Level',
     woDueDateLabel: 'Target Completion Date (Optional)',
     submitCreate: 'Create Work Order',
@@ -216,7 +226,7 @@ const copy = {
     noEvents: 'No activity recorded yet.',
     loadingReports: 'Loading reports...',
     reportsLoadError: 'Unable to load reports for association.',
-    duplicateReportNotice: 'Only 1 active work order may exist per report. Duplicate creation attempts are rejected by the server (HTTP 409).',
+    duplicateReportNotice: 'An active work order already exists for this report. You cannot create another one.',
     requireReport: 'Please select a report to associate with this work order.',
     requireDepartment: 'Please select a responsible department.',
     requireTitle: 'Title must be at least 3 characters.',
@@ -249,6 +259,22 @@ const copy = {
     inProgressKpiDesc: 'Orders currently being executed',
     pendingKpiDesc: 'Orders awaiting verification',
     completedKpiDesc: 'Successfully completed orders',
+    startWorkTitle: 'Begin Field Execution',
+    startWorkBtn: 'Start Field Work',
+    startingWork: 'Starting...',
+    startedSuccess: 'Work order marked in progress.',
+    submitCompletionTitle: 'Submit Repair Completion Evidence',
+    completionPhotosLabel: 'After-Repair Photos (1–5 images: JPG, PNG, WebP)',
+    completionNotesPlaceholder: 'Describe completed repair work (optional)',
+    submitCompletionBtn: 'Upload Evidence & Submit for Review',
+    submittingCompletion: 'Uploading & Submitting...',
+    completedSubmitSuccess: 'Completion evidence submitted for verification.',
+    requireEvidencePhoto: 'Please select at least 1 after-repair photo (max 5).',
+    employeeDirectoryRestrictedNote: 'The employee list for this department is currently unavailable. Please contact the system administrator.',
+    employeeDirectoryUnavailableSelect: 'Employee list currently unavailable.',
+    createdNotReturnedWarning: 'Work order was created on the server but could not be matched in the returned list.',
+    hasActiveOrderTag: 'Active order exists',
+    deptLockedToReport: 'Department locked to match the selected report assignment.',
   },
   ar: {
     title: 'أوامر العمل',
@@ -296,6 +322,12 @@ const copy = {
     woDeptLabel: 'الجهة المختصة',
     woAssigneeLabel: 'إسناد لموظف ميداني (اختياري)',
     woNoEmployees: 'لا يوجد موظفون نشطون في هذه الجهة',
+    loadingEmployees: 'جاري تحميل موظفي الجهة...',
+    employeesLoadError: 'تعذر تحميل قائمة موظفي الجهة',
+    workOrdersLoadError: '\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0623\u0648\u0627\u0645\u0631 \u0627\u0644\u0639\u0645\u0644. \u064a\u064f\u0631\u062c\u0649 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.',
+    workOrderDetailsLoadError: '\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u062a\u0641\u0627\u0635\u064a\u0644 \u0623\u0645\u0631 \u0627\u0644\u0639\u0645\u0644. \u064a\u064f\u0631\u062c\u0649 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.',
+    workOrderCreateError: '\u062a\u0639\u0630\u0631 \u0625\u0646\u0634\u0627\u0621 \u0623\u0645\u0631 \u0627\u0644\u0639\u0645\u0644. \u064a\u064f\u0631\u062c\u0649 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.',
+    workOrderActionError: '\u062a\u0639\u0630\u0631 \u062a\u0646\u0641\u064a\u0630 \u0627\u0644\u0625\u062c\u0631\u0627\u0621 \u0627\u0644\u0645\u0637\u0644\u0648\u0628. \u064a\u064f\u0631\u062c\u0649 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649.',
     woPriorityLabel: 'مستوى الأولوية',
     woDueDateLabel: 'موعد الإنجاز المستهدف (اختياري)',
     submitCreate: 'إنشاء أمر العمل',
@@ -322,7 +354,7 @@ const copy = {
     noEvents: 'لا توجد إجراءات مسجلة بعد.',
     loadingReports: 'جاري تحميل البلاغات...',
     reportsLoadError: 'تعذر تحميل قائمة البلاغات للربط.',
-    duplicateReportNotice: 'يسمح النظام بأمر عمل نشط واحد فقط لكل بلاغ. سيتم رفض أي محاولة تكرار برمز تعارض من الخادم (HTTP 409).',
+    duplicateReportNotice: 'يوجد بالفعل أمر عمل نشط مرتبط بهذا البلاغ. لا يمكن إنشاء أمر عمل آخر له.',
     requireReport: 'يرجى اختيار بلاغ لربطه بأمر العمل.',
     requireDepartment: 'يرجى اختيار الجهة المختصة.',
     requireTitle: 'يجب أن يكون العنوان 3 أحرف على الأقل.',
@@ -355,6 +387,22 @@ const copy = {
     inProgressKpiDesc: 'الأوامر الجاري تنفيذها حاليًا',
     pendingKpiDesc: 'أوامر تنتظر المراجعة',
     completedKpiDesc: 'أوامر تم إنجازها بنجاح',
+    startWorkTitle: 'بدء التنفيذ الميداني',
+    startWorkBtn: 'بدء العمل الآن',
+    startingWork: 'جاري البدء...',
+    startedSuccess: 'تم بدء العمل وتحديث الحالة إلى قيد التنفيذ.',
+    submitCompletionTitle: 'رفع أدلة إتمام الإصلاح',
+    completionPhotosLabel: 'صور ما بعد الإصلاح (من 1 إلى 5 صور: JPG أو PNG أو WebP)',
+    completionNotesPlaceholder: 'اكتب وصفًا موجزًا لما تم تنفيذه (اختياري)',
+    submitCompletionBtn: 'رفع الصور وإرسال للمراجعة',
+    submittingCompletion: 'جاري الرفع والإرسال...',
+    completedSubmitSuccess: 'تم إرسال أدلة إتمام الإصلاح للمراجعة.',
+    requireEvidencePhoto: 'يرجى اختيار صورة واحدة على الأقل (بحد أقصى 5 صور).',
+    employeeDirectoryRestrictedNote: 'قائمة موظفي هذا القسم غير متاحة حاليًا. يُرجى التواصل مع مسؤول النظام.',
+    employeeDirectoryUnavailableSelect: 'قائمة الموظفين غير متاحة حاليًا.',
+    createdNotReturnedWarning: 'تم إنشاء أمر العمل في الخادم لكن تعذر مطابقته في القائمة المسترجعة.',
+    hasActiveOrderTag: 'يوجد أمر نشط',
+    deptLockedToReport: 'تم تثبيت الجهة لتتطابق مع الجهة المسند إليها البلاغ.',
   },
 }
 
@@ -399,19 +447,46 @@ async function getAccessToken(): Promise<string> {
   return token
 }
 
+async function fetchAllWorkOrders(token: string): Promise<ApiWorkOrder[]> {
+  const all: ApiWorkOrder[] = []
+  const pageLimit = 100
+  let offset = 0
+
+  for (let page = 0; page < 5; page += 1) {
+    const res = await adminApiClient<{ work_orders: ApiWorkOrder[] }>(
+      `/v1/work-orders?limit=${pageLimit}&offset=${offset}`,
+      { token },
+    )
+    const batch = res.work_orders ?? []
+    all.push(...batch)
+    if (batch.length < pageLimit) break
+    offset += pageLimit
+  }
+
+  return all
+}
+
 export default function WorkOrders({
   language,
   reports = [],
   reportsLoading = false,
   reportsError = '',
+  userRole = 'admin',
+  currentUserId = '',
+  userDepartmentId = null,
 }: WorkOrdersProps) {
   const t = copy[language]
   const isArabic = language === 'ar'
+  const effectiveRole = normalizeRole(userRole)
+  const isAdmin = isAdminRole(effectiveRole)
+  const isManagerOrAdmin = canManageWorkOrders(effectiveRole)
+  const isEmployee = effectiveRole === 'employee'
 
   // Live Work Orders & lookup data
   const [rawOrders, setRawOrders] = useState<ApiWorkOrder[]>([])
   const [departments, setDepartments] = useState<DepartmentOption[]>([])
   const [profiles, setProfiles] = useState<StaffProfile[]>([])
+  const [profilesError, setProfilesError] = useState('')
   const [ordersLoading, setOrdersLoading] = useState(false)
   const [ordersLoaded, setOrdersLoaded] = useState(false)
   const [ordersError, setOrdersError] = useState('')
@@ -436,6 +511,8 @@ export default function WorkOrders({
   const [assignNote, setAssignNote] = useState('')
   const [reviewNote, setReviewNote] = useState('')
   const [cancelReason, setCancelReason] = useState('')
+  const [evidenceFiles, setEvidenceFiles] = useState<File[]>([])
+  const [completionNotes, setCompletionNotes] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState('')
 
@@ -470,28 +547,33 @@ export default function WorkOrders({
     return map
   }, [reports])
 
-  const loadWorkOrdersData = useCallback(async () => {
+  const loadWorkOrdersData = useCallback(async (): Promise<ApiWorkOrder[] | null> => {
     const token = await getAccessToken()
     setOrdersLoading(true)
     setOrdersError('')
+    setProfilesError('')
     try {
-      const [woRes, deptRes, profRes] = await Promise.all([
-        adminApiClient<{ work_orders: ApiWorkOrder[] }>('/v1/work-orders?limit=100', { token }),
+      const [fetchedOrders, deptRes, profRes] = await Promise.all([
+        fetchAllWorkOrders(token),
         supabase.from('departments').select('id, name').order('name', { ascending: true }),
         supabase
           .from('profiles')
           .select('id, full_name, display_name, email, role, department_id, is_active'),
       ])
-      setRawOrders(woRes.work_orders ?? [])
+      setRawOrders(fetchedOrders)
       if (!deptRes.error && deptRes.data) {
         setDepartments(deptRes.data as DepartmentOption[])
       }
-      if (!profRes.error && profRes.data) {
+      if (profRes.error) {
+        setProfilesError('unavailable')
+      } else if (profRes.data) {
         setProfiles(profRes.data as StaffProfile[])
       }
       setOrdersLoaded(true)
+      return fetchedOrders
     } catch (err) {
-      setOrdersError(err instanceof Error ? err.message : 'Failed to load work orders')
+      setOrdersError('WORK_ORDERS_LOAD_FAILED')
+      return null
     } finally {
       setOrdersLoading(false)
     }
@@ -506,25 +588,28 @@ export default function WorkOrders({
         if (cancelled) return
         setOrdersLoading(true)
         setOrdersError('')
-        const [woRes, deptRes, profRes] = await Promise.all([
-          adminApiClient<{ work_orders: ApiWorkOrder[] }>('/v1/work-orders?limit=100', { token }),
+        setProfilesError('')
+        const [fetchedOrders, deptRes, profRes] = await Promise.all([
+          fetchAllWorkOrders(token),
           supabase.from('departments').select('id, name').order('name', { ascending: true }),
           supabase
             .from('profiles')
             .select('id, full_name, display_name, email, role, department_id, is_active'),
         ])
         if (cancelled) return
-        setRawOrders(woRes.work_orders ?? [])
+        setRawOrders(fetchedOrders)
         if (!deptRes.error && deptRes.data) {
           setDepartments(deptRes.data as DepartmentOption[])
         }
-        if (!profRes.error && profRes.data) {
+        if (profRes.error) {
+          setProfilesError('unavailable')
+        } else if (profRes.data) {
           setProfiles(profRes.data as StaffProfile[])
         }
         setOrdersLoaded(true)
       } catch (err) {
         if (!cancelled) {
-          setOrdersError(err instanceof Error ? err.message : 'Failed to load work orders')
+          setOrdersError('WORK_ORDERS_LOAD_FAILED')
         }
       } finally {
         if (!cancelled) setOrdersLoading(false)
@@ -545,6 +630,10 @@ export default function WorkOrders({
         linkedReport?.department ||
         wo.department_id.slice(0, 8)
       const assigneeProfile = wo.assigned_to ? profilesById.get(wo.assigned_to) : undefined
+      const resolvedAssignee = wo.assigned_to
+        ? getProfileDisplayName(assigneeProfile) ||
+          (isArabic ? `موظف (${wo.assigned_to.slice(0, 8)})` : `Assigned (${wo.assigned_to.slice(0, 8)})`)
+        : null
       return {
         id: wo.id,
         reference: wo.wo_code || wo.id.slice(0, 8),
@@ -553,7 +642,7 @@ export default function WorkOrders({
         title: wo.title,
         department: deptName,
         department_id: wo.department_id,
-        assignee: getProfileDisplayName(assigneeProfile),
+        assignee: resolvedAssignee,
         assigned_to: wo.assigned_to,
         priority: wo.priority,
         status: wo.status,
@@ -565,7 +654,7 @@ export default function WorkOrders({
         last_review_decision: wo.last_review_decision,
       }
     })
-  }, [rawOrders, reportsById, departmentsById, profilesById])
+  }, [rawOrders, reportsById, departmentsById, profilesById, isArabic])
 
   const selectedOrder = useMemo(
     () => (selectedOrderId ? orders.find((o) => o.id === selectedOrderId) ?? null : null),
@@ -599,7 +688,7 @@ export default function WorkOrders({
           setBeforeImageUrl(null)
         }
       } catch (err) {
-        setDetailError(err instanceof Error ? err.message : 'Failed to load work order details')
+        setDetailError('WORK_ORDER_DETAILS_LOAD_FAILED')
       } finally {
         setDetailLoading(false)
       }
@@ -618,6 +707,8 @@ export default function WorkOrders({
     setAssignNote('')
     setReviewNote('')
     setCancelReason('')
+    setEvidenceFiles([])
+    setCompletionNotes('')
     void loadOrderDrawerDetails(order.id, order.report_id)
   }
 
@@ -642,18 +733,40 @@ export default function WorkOrders({
     return Array.from(set).sort()
   }, [departments, orders])
 
-  // Active employees eligible for assignment in a given department
+  // Active employees eligible for assignment in a given department.
+  // For department_manager accounts, enforce the authenticated manager's department scope.
   const getDepartmentEmployees = useCallback(
     (departmentId: string) => {
-      if (!departmentId) return []
-      return profiles.filter(
-        (p) =>
-          p.role === 'employee' &&
-          p.department_id === departmentId &&
-          p.is_active !== false,
-      )
+      const scopedDepartmentId =
+        effectiveRole === 'department_manager' ? (userDepartmentId ?? '') : departmentId
+      if (!scopedDepartmentId) return []
+
+      return profiles
+        .filter(
+          (p) =>
+            normalizeRole(p.role) === 'employee' &&
+            p.department_id === scopedDepartmentId &&
+            p.is_active !== false,
+        )
+        .sort((a, b) => {
+          const nameA = getProfileDisplayName(a) || a.id
+          const nameB = getProfileDisplayName(b) || b.id
+          return nameA.localeCompare(nameB, isArabic ? 'ar' : 'en')
+        })
     },
-    [profiles],
+    [effectiveRole, userDepartmentId, profiles, isArabic],
+  )
+
+  const formatEmployeeOptionLabel = useCallback(
+    (emp: StaffProfile) => {
+      const primaryName =
+        emp.full_name?.trim() || emp.display_name?.trim() || emp.id.slice(0, 8)
+      const deptName = emp.department_id ? departmentsById.get(emp.department_id) : undefined
+      const deptLabel = deptName ? translateDepartment(deptName, language) : ''
+      const secondary = emp.email?.trim() || emp.id.slice(0, 8)
+      return `${primaryName}${deptLabel ? ` · ${deptLabel}` : ''} (${secondary})`
+    },
+    [departmentsById, language],
   )
 
   const createDepartmentEmployees = useMemo(
@@ -736,6 +849,14 @@ export default function WorkOrders({
     }
   }
 
+  const openCreateModal = () => {
+    setCreateError('')
+    if (effectiveRole === 'department_manager' && userDepartmentId) {
+      setNewDepartmentId(userDepartmentId)
+    }
+    setCreateModalOpen(true)
+  }
+
   const handleCloseCreateModal = () => {
     setCreateModalOpen(false)
     setReportSearchQuery('')
@@ -786,17 +907,43 @@ export default function WorkOrders({
         payload.assigned_to = newAssignedTo
       }
 
-      await adminApiClient<{ work_order_id: string }>('/v1/work-orders', {
+      const createRes = await adminApiClient<{ work_order_id: string }>('/v1/work-orders', {
         method: 'POST',
         token,
         body: JSON.stringify(payload),
       })
 
       handleCloseCreateModal()
+      setSearch('')
+      setStatusFilter('all')
+      setPriorityFilter('all')
+      setDepartmentFilter('all')
       setBannerSuccess(t.createdSuccess)
-      await loadWorkOrdersData()
+
+      const loadedList = await loadWorkOrdersData()
+      if (
+        createRes?.work_order_id &&
+        loadedList &&
+        !loadedList.some((woItem) => woItem.id === createRes.work_order_id)
+      ) {
+        try {
+          const singleRes = await adminApiClient<{ work_order: ApiWorkOrder }>(
+            `/v1/work-orders/${createRes.work_order_id}`,
+            { token },
+          )
+          if (singleRes.work_order) {
+            setRawOrders((prev) =>
+              prev.some((item) => item.id === singleRes.work_order.id)
+                ? prev
+                : [singleRes.work_order, ...prev],
+            )
+          }
+        } catch {
+          setOrdersError(t.createdNotReturnedWarning)
+        }
+      }
     } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create work order')
+      setCreateError('WORK_ORDER_CREATE_FAILED')
     } finally {
       setCreateSubmitting(false)
     }
@@ -823,7 +970,7 @@ export default function WorkOrders({
         loadOrderDrawerDetails(selectedOrder.id, selectedOrder.report_id),
       ])
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to assign work order')
+      setActionError('WORK_ORDER_ACTION_FAILED')
     } finally {
       setActionBusy(false)
     }
@@ -855,7 +1002,7 @@ export default function WorkOrders({
         loadOrderDrawerDetails(selectedOrder.id, selectedOrder.report_id),
       ])
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to review work order')
+      setActionError('WORK_ORDER_ACTION_FAILED')
     } finally {
       setActionBusy(false)
     }
@@ -884,11 +1031,98 @@ export default function WorkOrders({
         loadOrderDrawerDetails(selectedOrder.id, selectedOrder.report_id),
       ])
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Failed to cancel work order')
+      setActionError('WORK_ORDER_ACTION_FAILED')
     } finally {
       setActionBusy(false)
     }
   }
+
+  async function handleStartOrder() {
+    if (!selectedOrder || actionBusy) return
+    setActionBusy(true)
+    setActionError('')
+    try {
+      const token = await getAccessToken()
+      await adminApiClient(`/v1/work-orders/${selectedOrder.id}/start`, {
+        method: 'POST',
+        token,
+      })
+      setBannerSuccess(t.startedSuccess)
+      await Promise.all([
+        loadWorkOrdersData(),
+        loadOrderDrawerDetails(selectedOrder.id, selectedOrder.report_id),
+      ])
+    } catch (err) {
+      setActionError('WORK_ORDER_ACTION_FAILED')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  async function handleSubmitCompletion() {
+    if (!selectedOrder || actionBusy) return
+    if (evidenceFiles.length === 0 || evidenceFiles.length > 5) {
+      setActionError(t.requireEvidencePhoto)
+      return
+    }
+    setActionBusy(true)
+    setActionError('')
+    try {
+      const token = await getAccessToken()
+      const uploadedPaths: string[] = []
+      for (const file of evidenceFiles) {
+        const signRes = await adminApiClient<{
+          storage_path: string
+          token: string
+          url: string
+        }>(`/v1/work-orders/${selectedOrder.id}/evidence/sign`, {
+          method: 'POST',
+          token,
+          body: JSON.stringify({ file_name: file.name }),
+        })
+
+        const { error: uploadError } = await supabase.storage
+          .from('work-order-evidence')
+          .uploadToSignedUrl(signRes.storage_path, signRes.token, file)
+
+        if (uploadError) {
+          throw new Error(uploadError.message)
+        }
+        uploadedPaths.push(signRes.storage_path)
+      }
+
+      await adminApiClient(`/v1/work-orders/${selectedOrder.id}/submit`, {
+        method: 'POST',
+        token,
+        body: JSON.stringify({
+          after_paths: uploadedPaths,
+          ...(completionNotes.trim() ? { notes: completionNotes.trim() } : {}),
+        }),
+      })
+
+      setEvidenceFiles([])
+      setCompletionNotes('')
+      setBannerSuccess(t.completedSubmitSuccess)
+      await Promise.all([
+        loadWorkOrdersData(),
+        loadOrderDrawerDetails(selectedOrder.id, selectedOrder.report_id),
+      ])
+    } catch (err) {
+      setActionError('WORK_ORDER_ACTION_FAILED')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const activeWorkOrderReportIds = useMemo(() => {
+    const ids = new Set<string>()
+    rawOrders.forEach((woItem) => {
+      if (woItem.status !== 'completed' && woItem.status !== 'cancelled') {
+        ids.add(woItem.report_id)
+      }
+    })
+    return ids
+  }, [rawOrders])
 
   const afterEvidenceItems = useMemo(
     () => (orderDetail?.evidence ?? []).filter((e) => Boolean(e.url)),
@@ -926,14 +1160,16 @@ export default function WorkOrders({
             <RefreshCw size={15} className={ordersLoading ? 'wo-spin' : ''} aria-hidden="true" />
             <span>{t.refresh}</span>
           </button>
-          <button
-            type="button"
-            className="wo-btn-primary"
-            onClick={() => setCreateModalOpen(true)}
-          >
-            <Plus size={17} aria-hidden="true" />
-            <span>{t.create}</span>
-          </button>
+          {isManagerOrAdmin && (
+            <button
+              type="button"
+              className="wo-btn-primary"
+              onClick={openCreateModal}
+            >
+              <Plus size={17} aria-hidden="true" />
+              <span>{t.create}</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -942,7 +1178,7 @@ export default function WorkOrders({
         <div className="wo-banner wo-banner-error" role="alert">
           <div className="wo-banner-content">
             <AlertTriangle size={16} aria-hidden="true" />
-            <span>{ordersError}</span>
+            <span>{ordersError === 'WORK_ORDERS_LOAD_FAILED' ? t.workOrdersLoadError : ordersError}</span>
           </div>
           <button
             type="button"
@@ -1254,16 +1490,18 @@ export default function WorkOrders({
                         ? t.noMatchingDescription
                         : t.noOrdersDescription}
                     </p>
-                    <div className="wo-empty-actions">
-                      <button
-                        type="button"
-                        className="wo-btn-primary"
-                        onClick={() => setCreateModalOpen(true)}
-                      >
-                        <Plus size={16} />
-                        <span>{t.create}</span>
-                      </button>
-                    </div>
+                    {isManagerOrAdmin && (
+                      <div className="wo-empty-actions">
+                        <button
+                          type="button"
+                          className="wo-btn-primary"
+                          onClick={openCreateModal}
+                        >
+                          <Plus size={16} />
+                          <span>{t.create}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -1315,7 +1553,7 @@ export default function WorkOrders({
                 <div className="wo-banner wo-banner-error" role="alert">
                   <div className="wo-banner-content">
                     <AlertTriangle size={15} />
-                    <span>{detailError}</span>
+                    <span>{detailError === 'WORK_ORDER_DETAILS_LOAD_FAILED' ? t.workOrderDetailsLoadError : detailError}</span>
                   </div>
                 </div>
               )}
@@ -1324,21 +1562,88 @@ export default function WorkOrders({
                 <div className="wo-banner wo-banner-error" role="alert">
                   <div className="wo-banner-content">
                     <AlertTriangle size={15} />
-                    <span>{actionError}</span>
+                    <span>{actionError === 'WORK_ORDER_ACTION_FAILED' ? t.workOrderActionError : actionError}</span>
                   </div>
                 </div>
               )}
 
-              {/* Workflow Actions (Assign, Review, Cancel) */}
-              {selectedOrder.status !== 'completed' && selectedOrder.status !== 'cancelled' && (
+              {/* Workflow Actions (Role-aware: Manager/Admin vs Assigned Employee) */}
+              {selectedOrder.status !== 'completed' &&
+                selectedOrder.status !== 'cancelled' &&
+                (isManagerOrAdmin ||
+                  (isEmployee && selectedOrder.assigned_to === currentUserId &&
+                    (selectedOrder.status === 'assigned' || selectedOrder.status === 'in_progress'))) && (
                 <section className="wo-drawer-section">
                   <h3>
                     <Wrench size={17} aria-hidden="true" />
                     <span>{t.manageActionsTitle}</span>
                   </h3>
 
-                  {/* Review card when awaiting verification */}
-                  {selectedOrder.status === 'pending_verification' && (
+                  {/* Employee: Start Work */}
+                  {isEmployee &&
+                    selectedOrder.assigned_to === currentUserId &&
+                    selectedOrder.status === 'assigned' && (
+                      <div className="wo-drawer-action-card">
+                        <h4>{t.startWorkTitle}</h4>
+                        <div className="wo-drawer-action-row">
+                          <button
+                            type="button"
+                            className="wo-btn-primary"
+                            disabled={actionBusy}
+                            onClick={() => void handleStartOrder()}
+                          >
+                            <Play size={15} />
+                            <span>{actionBusy ? t.startingWork : t.startWorkBtn}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                  {/* Employee: Upload After Evidence & Submit Completion */}
+                  {isEmployee &&
+                    selectedOrder.assigned_to === currentUserId &&
+                    selectedOrder.status === 'in_progress' && (
+                      <div className="wo-drawer-action-card">
+                        <h4>{t.submitCompletionTitle}</h4>
+                        <div className="wo-form-field">
+                          <label htmlFor="wo-employee-evidence-input">{t.completionPhotosLabel}</label>
+                          <input
+                            id="wo-employee-evidence-input"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            multiple
+                            disabled={actionBusy}
+                            onChange={(e) => {
+                              const picked = Array.from(e.target.files ?? []).slice(0, 5)
+                              setEvidenceFiles(picked)
+                            }}
+                          />
+                        </div>
+                        <div className="wo-form-field">
+                          <textarea
+                            rows={2}
+                            value={completionNotes}
+                            onChange={(e) => setCompletionNotes(e.target.value)}
+                            placeholder={t.completionNotesPlaceholder}
+                            disabled={actionBusy}
+                          />
+                        </div>
+                        <div className="wo-drawer-action-row">
+                          <button
+                            type="button"
+                            className="wo-btn-primary"
+                            disabled={actionBusy || evidenceFiles.length === 0}
+                            onClick={() => void handleSubmitCompletion()}
+                          >
+                            <Upload size={15} />
+                            <span>{actionBusy ? t.submittingCompletion : t.submitCompletionBtn}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                  {/* Manager/Admin: Review card when awaiting verification */}
+                  {isManagerOrAdmin && selectedOrder.status === 'pending_verification' && (
                     <div className="wo-drawer-action-card">
                       <h4>{t.reviewTitle}</h4>
                       <div className="wo-form-field">
@@ -1373,8 +1678,9 @@ export default function WorkOrders({
                     </div>
                   )}
 
-                  {/* Assign / Reassign card */}
-                  {(selectedOrder.status === 'pending' ||
+                  {/* Manager/Admin: Assign / Reassign card */}
+                  {isManagerOrAdmin &&
+                    (selectedOrder.status === 'pending' ||
                     selectedOrder.status === 'assigned' ||
                     selectedOrder.status === 'in_progress') && (
                     <div className="wo-drawer-action-card">
@@ -1383,19 +1689,43 @@ export default function WorkOrders({
                         <select
                           value={assignEmployeeId}
                           onChange={(e) => setAssignEmployeeId(e.target.value)}
-                          disabled={actionBusy || drawerDepartmentEmployees.length === 0}
+                          disabled={
+                            actionBusy ||
+                            !ordersLoaded ||
+                            Boolean(profilesError) ||
+                            drawerDepartmentEmployees.length === 0
+                          }
                         >
                           <option value="">
-                            {drawerDepartmentEmployees.length === 0
-                              ? t.woNoEmployees
-                              : t.selectEmployeePrompt}
+                            {!ordersLoaded && ordersLoading
+                              ? t.loadingEmployees
+                              : profilesError
+                                ? t.employeesLoadError
+                                : drawerDepartmentEmployees.length === 0
+                                  ? !isAdmin
+                                    ? t.employeeDirectoryUnavailableSelect
+                                    : t.woNoEmployees
+                                  : t.selectEmployeePrompt}
                           </option>
                           {drawerDepartmentEmployees.map((emp) => (
                             <option key={emp.id} value={emp.id}>
-                              {getProfileDisplayName(emp) || emp.id.slice(0, 8)}
+                              {formatEmployeeOptionLabel(emp)}
                             </option>
                           ))}
                         </select>
+                        {profilesError && (
+                          <small style={{ color: '#b91c1c', display: 'block', marginTop: '4px' }}>
+                            {t.employeesLoadError}
+                          </small>
+                        )}
+                        {!profilesError &&
+                          ordersLoaded &&
+                          !isAdmin &&
+                          drawerDepartmentEmployees.length === 0 && (
+                            <small style={{ color: 'var(--cg-text-muted)', display: 'block', marginTop: '4px' }}>
+                              {t.employeeDirectoryRestrictedNote}
+                            </small>
+                          )}
                       </div>
                       <div className="wo-form-field">
                         <input
@@ -1420,7 +1750,8 @@ export default function WorkOrders({
                     </div>
                   )}
 
-                  {/* Cancel card */}
+                  {/* Manager/Admin: Cancel card */}
+                  {isManagerOrAdmin && (
                   <div className="wo-drawer-action-card">
                     <h4>{t.cancelTitle}</h4>
                     <div className="wo-form-field">
@@ -1444,6 +1775,7 @@ export default function WorkOrders({
                       </button>
                     </div>
                   </div>
+                  )}
                 </section>
               )}
 
@@ -1711,7 +2043,7 @@ export default function WorkOrders({
                 <div className="wo-banner wo-banner-error" role="alert">
                   <div className="wo-banner-content">
                     <AlertTriangle size={16} />
-                    <span>{createError}</span>
+                    <span>{createError === 'WORK_ORDER_CREATE_FAILED' ? t.workOrderCreateError : createError}</span>
                   </div>
                 </div>
               )}
@@ -1770,10 +2102,12 @@ export default function WorkOrders({
                       const code = rep.report_code || rep.id.slice(0, 8)
                       const cat = rep.category ? translateCategory(rep.category, language) : ''
                       const dept = rep.department ? ` · ${translateDepartment(rep.department, language)}` : ''
+                      const hasActiveOrder = activeWorkOrderReportIds.has(rep.id)
+                      const activeTag = hasActiveOrder ? ` · (${t.hasActiveOrderTag})` : ''
                       const desc = rep.description ? ` - ${rep.description.slice(0, 38)}...` : ''
                       return (
                         <option key={rep.id} value={rep.id}>
-                          {code} [{cat}{dept}]{desc}
+                          {code} [{cat}{dept}]{activeTag}{desc}
                         </option>
                       )
                     })}
@@ -1871,6 +2205,10 @@ export default function WorkOrders({
                     <select
                       id="wo-dept-select"
                       value={newDepartmentId}
+                      disabled={
+                        (effectiveRole === 'department_manager' && Boolean(userDepartmentId)) ||
+                        Boolean(selectedReportForCreate?.assigned_department_id)
+                      }
                       onChange={(e) => {
                         setNewDepartmentId(e.target.value)
                         setNewAssignedTo('')
@@ -1910,21 +2248,46 @@ export default function WorkOrders({
                       id="wo-assignee-select"
                       value={newAssignedTo}
                       onChange={(e) => setNewAssignedTo(e.target.value)}
-                      disabled={!newDepartmentId || createDepartmentEmployees.length === 0}
+                      disabled={
+                        !newDepartmentId ||
+                        !ordersLoaded ||
+                        Boolean(profilesError) ||
+                        createDepartmentEmployees.length === 0
+                      }
                     >
                       <option value="">
                         {!newDepartmentId
                           ? t.selectEmployeePrompt
-                          : createDepartmentEmployees.length === 0
-                            ? t.woNoEmployees
-                            : t.unassigned}
+                          : !ordersLoaded && ordersLoading
+                            ? t.loadingEmployees
+                            : profilesError
+                              ? t.employeesLoadError
+                              : createDepartmentEmployees.length === 0
+                                ? !isAdmin
+                                  ? t.employeeDirectoryUnavailableSelect
+                                  : t.woNoEmployees
+                                : t.unassigned}
                       </option>
                       {createDepartmentEmployees.map((emp) => (
                         <option key={emp.id} value={emp.id}>
-                          {getProfileDisplayName(emp) || emp.id.slice(0, 8)}
+                          {formatEmployeeOptionLabel(emp)}
                         </option>
                       ))}
                     </select>
+                    {profilesError && (
+                      <small style={{ color: '#b91c1c', display: 'block', marginTop: '4px' }}>
+                        {t.employeesLoadError}
+                      </small>
+                    )}
+                    {!profilesError &&
+                      ordersLoaded &&
+                      !isAdmin &&
+                      newDepartmentId &&
+                      createDepartmentEmployees.length === 0 && (
+                        <small style={{ color: 'var(--cg-text-muted)', display: 'block', marginTop: '4px' }}>
+                          {t.employeeDirectoryRestrictedNote}
+                        </small>
+                      )}
                   </div>
 
                   <div className="wo-form-field">

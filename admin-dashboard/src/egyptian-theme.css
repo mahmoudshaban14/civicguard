@@ -84,7 +84,7 @@ html[data-theme="dark"] .dashboard {
   color: var(--cg-text-body);
 }
 
-/* ── Official Brand Emblem ─────────────────────────────────────────────────── */
+/* -- Official Brand Emblem --------------------------------------------------- */
 
 .brand-logo-badge {
   display: inline-flex;
@@ -107,7 +107,7 @@ html[data-theme="dark"] .dashboard {
   object-fit: contain;
 }
 
-/* ── Auth & Session Verification Screens (Light + Dark) ────────────────────── */
+/* -- Auth & Session Verification Screens (Light + Dark) ---------------------- */
 
 .auth-page {
   background:
@@ -240,7 +240,7 @@ html[data-theme="dark"] .auth-card form button:hover:not(:disabled) {
   background: #D1A956;
 }
 
-/* ── Navigation Sidebar & User Branding ────────────────────────────────────── */
+/* -- Navigation Sidebar & User Branding -------------------------------------- */
 
 .dashboard {
   background: var(--cg-background);
@@ -399,7 +399,7 @@ html[dir="rtl"] .dashboard .sidebar .nav-link.active {
   color: #FFFFFF;
 }
 
-/* ── Main Content & Sleek Topbar Command Strip ─────────────────────────────── */
+/* -- Main Content & Sleek Topbar Command Strip ------------------------------- */
 
 .dashboard .main-content {
   min-height: 100vh;
@@ -475,7 +475,7 @@ html[dir="rtl"] .dashboard .sidebar .nav-link.active {
   color: #FFFFFF;
 }
 
-/* ── 1. GIS / REPORTS MAP (Default Landing Page Complete Redesign) ────────── */
+/* -- 1. GIS / REPORTS MAP (Default Landing Page Complete Redesign) ---------- */
 
 .dashboard .gis-section {
   display: flex;
@@ -1060,7 +1060,7 @@ html[data-theme="dark"] .dashboard .gis-view-toggle button.active {
   color: var(--cg-text-body);
 }
 
-/* ── 2. SHARED ENTERPRISE MODULE SHELLS, HEADERS & CONTROLS ───────────────── */
+/* -- 2. SHARED ENTERPRISE MODULE SHELLS, HEADERS & CONTROLS ----------------- */
 
 .dashboard .cg-module-page {
   display: flex;
@@ -1293,7 +1293,7 @@ html[data-theme="dark"] .dashboard .cg-segmented button.active {
   color: #0E1F34;
 }
 
-/* ── 3. SHARED OPERATIONAL KPI CARDS (Matches Approved GIS Card Language) ───── */
+/* -- 3. SHARED OPERATIONAL KPI CARDS (Matches Approved GIS Card Language) ----- */
 
 .dashboard .cg-kpi-grid,
 .work-orders-page .wo-kpis-grid,
@@ -1432,7 +1432,7 @@ html[data-theme="dark"] .dashboard .cg-kpi-card--resolution .resolution-rate-fil
   background: linear-gradient(90deg, #C49A45 0%, #49A8A2 100%);
 }
 
-/* ── 4. SHARED COMMAND TOOLBARS, SEARCH & SELECTS ──────────────────────────── */
+/* -- 4. SHARED COMMAND TOOLBARS, SEARCH & SELECTS ---------------------------- */
 
 .dashboard .cg-command-bar,
 .work-orders-page .wo-toolbar-panel {
@@ -1500,7 +1500,7 @@ html[data-theme="dark"] .dashboard .cg-kpi-card--resolution .resolution-rate-fil
   box-shadow: 0 0 0 3px rgba(196, 154, 69, 0.16) !important;
 }
 
-/* ── 5. OVERVIEW CHARTS & DEPARTMENT PERFORMANCE ───────────────────────────── */
+/* -- 5. OVERVIEW CHARTS & DEPARTMENT PERFORMANCE ----------------------------- */
 
 .dashboard .analytics-page .analytics-chart-card {
   background: var(--cg-surface);
@@ -1585,7 +1585,7 @@ html[data-theme="dark"] .dashboard .cg-dept-fill {
   background: linear-gradient(90deg, #C49A45 0%, #49A8A2 100%);
 }
 
-/* ── 6. REPORTS REGISTRY TABLE, BADGES & PAGINATION ────────────────────────── */
+/* -- 6. REPORTS REGISTRY TABLE, BADGES & PAGINATION -------------------------- */
 
 .dashboard .reports-section.cg-table-surface,
 .dashboard .users-directory-card,
@@ -1731,7 +1731,7 @@ html[data-theme="dark"] .dashboard .cg-status-pill--rejected    { background: rg
   font-variant-numeric: tabular-nums;
 }
 
-/* ── 7. NOTIFICATIONS CENTER REDESIGN ──────────────────────────────────────── */
+/* -- 7. NOTIFICATIONS CENTER REDESIGN ---------------------------------------- */
 
 .dashboard .notifications-page {
   background: transparent !important;
@@ -1886,7 +1886,7 @@ html[data-theme="dark"] .dashboard .notification-card.cg-notif-card.is-unread .c
   color: var(--cg-text-muted);
 }
 
-/* ── 8. WORK ORDERS, USERS & PERMISSIONS, AND SETTINGS POLISH ──────────────── */
+/* -- 8. WORK ORDERS, USERS & PERMISSIONS, AND SETTINGS POLISH ---------------- */
 
 .work-orders-page .wo-kpi-icon-pill.wo-icon-blue   { background: rgba(23, 54, 91, 0.1) !important; color: #17365B !important; }
 .work-orders-page .wo-kpi-icon-pill.wo-icon-amber  { background: rgba(196, 154, 69, 0.16) !important; color: #A67E2F !important; }
@@ -1989,7 +1989,7 @@ html[data-theme="dark"] .dashboard .users-role-pill.is-admin {
   background: #398C87 !important;
 }
 
-/* ── Footer & Attribution ──────────────────────────────────────────────────── */
+/* -- Footer & Attribution ---------------------------------------------------- */
 
 .dashboard .main-content footer.dashboard-footer {
   display: flex;
@@ -2007,7 +2007,7 @@ html[data-theme="dark"] .dashboard .users-role-pill.is-admin {
   text-decoration-color: rgba(196, 154, 69, 0.7);
 }
 
-/* ── Responsive Breakpoints (LTR & RTL Safe) ───────────────────────────────── */
+/* -- Responsive Breakpoints (LTR & RTL Safe) --------------------------------- */
 
 @media (max-width: 1320px) {
   .dashboard .gis-filters.gis-filters-grid {

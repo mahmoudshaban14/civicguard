@@ -102,7 +102,7 @@
   font-size: 13px;
 }
 
-/* ── Table Extensions ──────────────────────────────────────────────────────── */
+/* -- Table Extensions -------------------------------------------------------- */
 
 .dashboard .up-users-table {
   min-width: 900px;
@@ -244,69 +244,6 @@
   font-size: 12.5px;
 }
 
-.dashboard .up-menu-trigger-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid #cfdceb;
-  border-radius: 9px;
-  background: #ffffff;
-  color: #243b53;
-  cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.dashboard .up-menu-trigger-btn:hover {
-  background: #f0f6ff;
-  border-color: #9dc0ea;
-}
-
-/* Fixed Action Dropdown Menu */
-.up-action-dropdown {
-  position: fixed;
-  z-index: 9500;
-  min-width: 215px;
-  padding: 6px;
-  border: 1px solid #dbe4f0;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 14px 36px rgba(16, 36, 61, 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.up-action-dropdown button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 11px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #1d3550;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: start;
-  cursor: pointer;
-}
-
-.up-action-dropdown button:hover {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.up-dropdown-divider {
-  height: 1px;
-  margin: 4px 6px;
-  background: #e6edf5;
-}
-
 .dashboard .users-permissions-note {
   display: flex;
   align-items: flex-start;
@@ -318,7 +255,7 @@
   margin-top: 2px;
 }
 
-/* ── Modals & Drawers ──────────────────────────────────────────────────────── */
+/* -- Modals & Drawers -------------------------------------------------------- */
 
 .dashboard .up-modal {
   width: min(100%, 560px);
@@ -514,7 +451,7 @@
   color: #991b1b;
 }
 
-/* ── Side Drawers (Permissions & Activity) ─────────────────────────────────── */
+/* -- Side Drawers (Permissions & Activity) ----------------------------------- */
 
 .up-drawer-overlay {
   justify-content: flex-end;
@@ -751,7 +688,7 @@
   color: #4d6278;
 }
 
-/* ── Responsive ────────────────────────────────────────────────────────────── */
+/* -- Responsive -------------------------------------------------------------- */
 
 @media (max-width: 1020px) {
   .dashboard .up-summary-4col {
@@ -775,7 +712,7 @@
   }
 }
 
-/* ── Dark Mode Overrides ───────────────────────────────────────────────────── */
+/* -- Dark Mode Overrides ----------------------------------------------------- */
 
 html[data-theme="dark"] .dashboard .up-success-banner {
   background: #0f291e;
@@ -855,35 +792,6 @@ html[data-theme="dark"] .dashboard .up-status-pill.is-unknown {
   background: #1e293b;
   border-color: #334155;
   color: #cbd5e1;
-}
-
-html[data-theme="dark"] .dashboard .up-menu-trigger-btn {
-  background: #162336;
-  border-color: #31445e;
-  color: #e2ecf8;
-}
-
-html[data-theme="dark"] .dashboard .up-menu-trigger-btn:hover {
-  background: #1f334f;
-}
-
-html[data-theme="dark"] .up-action-dropdown {
-  background: #111c2e;
-  border-color: #2c3e56;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
-}
-
-html[data-theme="dark"] .up-action-dropdown button {
-  color: #dce7f5;
-}
-
-html[data-theme="dark"] .up-action-dropdown button:hover {
-  background: #1b2f4d;
-  color: #93c5fd;
-}
-
-html[data-theme="dark"] .up-dropdown-divider {
-  background: #27374e;
 }
 
 html[data-theme="dark"] .up-user-summary-strip,
@@ -1003,7 +911,7 @@ html[data-theme="dark"] .up-audit-schema-chips span {
   color: #cbd5e1;
 }
 
-/* ── Add User Field Validation & Password Controls ─────────────────────────── */
+/* -- Add User Field Validation & Password Controls --------------------------- */
 
 .dashboard .up-form-field {
   display: flex;
@@ -1174,4 +1082,140 @@ html[data-theme="dark"] .dashboard .up-password-rule.is-met {
 
 html[data-theme="dark"] .dashboard .up-password-rule.is-met svg {
   color: #4ade80;
+}
+
+
+/* -- Unified Manage User Drawer -------------------------------------------- */
+
+.up-drawer.up-drawer-manage {
+  width: min(100%, 680px);
+}
+
+.up-manage-section {
+  border: 1px solid #e2eaf3;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.up-manage-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf2f7;
+  color: #143254;
+}
+
+.up-manage-section-header h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #142b46;
+}
+
+.up-manage-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.up-manage-subblock + .up-manage-subblock {
+  border-top: 1px dashed #dce6f2;
+  padding-top: 14px;
+}
+
+.up-manage-subblock h5 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+  color: #1f3b5b;
+}
+
+.up-accordion {
+  border: 1px solid #e2eaf3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f8fbff;
+}
+
+.up-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border: none;
+  background: transparent;
+  color: #16365a;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: start;
+}
+
+.up-accordion-trigger:hover {
+  background: #eff6ff;
+}
+
+.up-accordion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.up-accordion-trigger svg.up-chevron-open {
+  transform: rotate(180deg);
+}
+
+.up-accordion-panel {
+  padding: 12px 14px;
+  border-top: 1px solid #e2eaf3;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-theme="dark"] .up-manage-section {
+  background: #0e1828;
+  border-color: #29384d;
+}
+
+html[data-theme="dark"] .up-manage-section-header {
+  border-bottom-color: #233349;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .up-manage-section-header h4,
+html[data-theme="dark"] .up-manage-subblock h5 {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .up-manage-subblock + .up-manage-subblock {
+  border-top-color: #2c3e56;
+}
+
+html[data-theme="dark"] .up-accordion {
+  background: #132136;
+  border-color: #29384d;
+}
+
+html[data-theme="dark"] .up-accordion-trigger {
+  color: #e2ecf8;
+}
+
+html[data-theme="dark"] .up-accordion-trigger:hover {
+  background: #1b2f4d;
+}
+
+html[data-theme="dark"] .up-accordion-panel {
+  background: #0e1828;
+  border-top-color: #29384d;
 }
