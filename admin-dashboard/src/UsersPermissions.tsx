@@ -750,7 +750,7 @@ export default function UsersPermissions({
   const t = copy[language]
   const isAr = language === 'ar'
 
-  // ── Directory State ────────────────────────────────────────────────────────
+  // -- Directory State --------------------------------------------------------
   const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([])
   const [usersLoading, setUsersLoading] = useState(true)
   const [usersError, setUsersError] = useState('')
@@ -815,7 +815,7 @@ export default function UsersPermissions({
   const [statusError, setStatusError] = useState('')
   const [statusSuccess, setStatusSuccess] = useState('')
 
-  // ── Data Loaders ───────────────────────────────────────────────────────────
+  // -- Data Loaders -----------------------------------------------------------
 
   const fetchDepartmentsData = useCallback(async () => {
     const { data, error } = await supabase
@@ -975,7 +975,7 @@ export default function UsersPermissions({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [modal.type, creatingUser, editSaving, roleSaving])
 
-  // ── Derived Lookups & Filtering ────────────────────────────────────────────
+  // -- Derived Lookups & Filtering --------------------------------------------
 
   const departmentsById = useMemo(() => {
     const map = new Map<string, DepartmentOption>()
@@ -1043,7 +1043,7 @@ export default function UsersPermissions({
     return { total, admins, staff, citizens }
   }, [managedUsers])
 
-  // ── Modal Openers ──────────────────────────────────────────────────────────
+  // -- Modal Openers ----------------------------------------------------------
 
   function openAddModal() {
     setCreateError('')
@@ -1128,7 +1128,7 @@ export default function UsersPermissions({
     })
   }
 
-  // ── Submit Handlers ────────────────────────────────────────────────────────
+  // -- Submit Handlers --------------------------------------------------------
 
   async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1730,7 +1730,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── MODAL: ADD USER ────────────────────────────────────────────────── */}
+      {/* -- MODAL: ADD USER -------------------------------------------------- */}
       {modal.type === 'add' && (
         <div
           className="add-user-modal-overlay"
@@ -1896,7 +1896,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── MODAL: FEATURE 1 — EDIT USER INFORMATION ───────────────────────── */}
+      {/* -- MODAL: FEATURE 1 — EDIT USER INFORMATION ------------------------- */}
       {modal.type === 'edit' && (
         <div
           className="add-user-modal-overlay"
@@ -2021,7 +2021,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── MODAL: FEATURE 2 — CHANGE USER ROLE ────────────────────────────── */}
+      {/* -- MODAL: FEATURE 2 — CHANGE USER ROLE ------------------------------ */}
       {modal.type === 'role' && (
         <div
           className="add-user-modal-overlay"
@@ -2231,7 +2231,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── MODAL: FEATURE 3 — ASSIGN DEPARTMENT ───────────────────────────── */}
+      {/* -- MODAL: FEATURE 3 — ASSIGN DEPARTMENT ----------------------------- */}
       {modal.type === 'department' && (
         <div
           className="add-user-modal-overlay"
@@ -2360,7 +2360,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── MODAL: FEATURE 4 — ACTIVATE / DEACTIVATE USER ──────────────────── */}
+      {/* -- MODAL: FEATURE 4 — ACTIVATE / DEACTIVATE USER -------------------- */}
       {modal.type === 'status' && (
         <div
           className="add-user-modal-overlay"
@@ -2490,7 +2490,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── DRAWER: FEATURE 5 — VIEW EFFECTIVE PERMISSIONS ─────────────────── */}
+      {/* -- DRAWER: FEATURE 5 — VIEW EFFECTIVE PERMISSIONS ------------------- */}
       {modal.type === 'permissions' && (
         <div
           className="add-user-modal-overlay up-drawer-overlay"
@@ -2635,7 +2635,7 @@ export default function UsersPermissions({
         </div>
       )}
 
-      {/* ── DRAWER: FEATURE 6 — USER ACTIVITY HISTORY / AUDIT TRAIL ────────── */}
+      {/* -- DRAWER: FEATURE 6 — USER ACTIVITY HISTORY / AUDIT TRAIL ---------- */}
       {modal.type === 'activity' && (
         <div
           className="add-user-modal-overlay up-drawer-overlay"

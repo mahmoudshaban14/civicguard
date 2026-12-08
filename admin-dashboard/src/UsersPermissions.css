@@ -102,7 +102,7 @@
   font-size: 13px;
 }
 
-/* ── Table Extensions ──────────────────────────────────────────────────────── */
+/* -- Table Extensions -------------------------------------------------------- */
 
 .dashboard .up-users-table {
   min-width: 900px;
@@ -244,69 +244,6 @@
   font-size: 12.5px;
 }
 
-.dashboard .up-menu-trigger-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid #cfdceb;
-  border-radius: 9px;
-  background: #ffffff;
-  color: #243b53;
-  cursor: pointer;
-  transition: background 150ms ease, border-color 150ms ease;
-}
-
-.dashboard .up-menu-trigger-btn:hover {
-  background: #f0f6ff;
-  border-color: #9dc0ea;
-}
-
-/* Fixed Action Dropdown Menu */
-.up-action-dropdown {
-  position: fixed;
-  z-index: 9500;
-  min-width: 215px;
-  padding: 6px;
-  border: 1px solid #dbe4f0;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 14px 36px rgba(16, 36, 61, 0.16);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.up-action-dropdown button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 11px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #1d3550;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  text-align: start;
-  cursor: pointer;
-}
-
-.up-action-dropdown button:hover {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
-
-.up-dropdown-divider {
-  height: 1px;
-  margin: 4px 6px;
-  background: #e6edf5;
-}
-
 .dashboard .users-permissions-note {
   display: flex;
   align-items: flex-start;
@@ -318,7 +255,7 @@
   margin-top: 2px;
 }
 
-/* ── Modals & Drawers ──────────────────────────────────────────────────────── */
+/* -- Modals & Drawers -------------------------------------------------------- */
 
 .dashboard .up-modal {
   width: min(100%, 560px);
@@ -514,7 +451,7 @@
   color: #991b1b;
 }
 
-/* ── Side Drawers (Permissions & Activity) ─────────────────────────────────── */
+/* -- Side Drawers (Permissions & Activity) ----------------------------------- */
 
 .up-drawer-overlay {
   justify-content: flex-end;
@@ -751,7 +688,7 @@
   color: #4d6278;
 }
 
-/* ── Responsive ────────────────────────────────────────────────────────────── */
+/* -- Responsive -------------------------------------------------------------- */
 
 @media (max-width: 1020px) {
   .dashboard .up-summary-4col {
@@ -775,7 +712,7 @@
   }
 }
 
-/* ── Dark Mode Overrides ───────────────────────────────────────────────────── */
+/* -- Dark Mode Overrides ----------------------------------------------------- */
 
 html[data-theme="dark"] .dashboard .up-success-banner {
   background: #0f291e;
@@ -855,35 +792,6 @@ html[data-theme="dark"] .dashboard .up-status-pill.is-unknown {
   background: #1e293b;
   border-color: #334155;
   color: #cbd5e1;
-}
-
-html[data-theme="dark"] .dashboard .up-menu-trigger-btn {
-  background: #162336;
-  border-color: #31445e;
-  color: #e2ecf8;
-}
-
-html[data-theme="dark"] .dashboard .up-menu-trigger-btn:hover {
-  background: #1f334f;
-}
-
-html[data-theme="dark"] .up-action-dropdown {
-  background: #111c2e;
-  border-color: #2c3e56;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
-}
-
-html[data-theme="dark"] .up-action-dropdown button {
-  color: #dce7f5;
-}
-
-html[data-theme="dark"] .up-action-dropdown button:hover {
-  background: #1b2f4d;
-  color: #93c5fd;
-}
-
-html[data-theme="dark"] .up-dropdown-divider {
-  background: #27374e;
 }
 
 html[data-theme="dark"] .up-user-summary-strip,
@@ -1001,4 +909,313 @@ html[data-theme="dark"] .up-audit-schema-chips span {
   background: #162438;
   border-color: #2f435d;
   color: #cbd5e1;
+}
+
+/* -- Add User Field Validation & Password Controls --------------------------- */
+
+.dashboard .up-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dashboard .add-user-form .up-form-field label {
+  margin-top: 6px;
+}
+
+.dashboard .add-user-form input.up-input-invalid,
+.dashboard .add-user-form select.up-input-invalid,
+.dashboard .up-password-input-wrap.up-input-invalid {
+  border-color: #dc2626 !important;
+  background: #fffafa;
+}
+
+.dashboard .add-user-form input.up-input-invalid:focus,
+.dashboard .add-user-form select.up-input-invalid:focus,
+.dashboard .up-password-input-wrap.up-input-invalid:focus-within {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.dashboard .up-field-error {
+  margin: 2px 0 0;
+  color: #b91c1c;
+  font-size: 12.2px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.dashboard .up-password-input-wrap {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-height: 45px;
+  border: 1px solid #ccd9e8;
+  border-radius: 9px;
+  background: #fbfdff;
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.dashboard .up-password-input-wrap:focus-within {
+  border-color: #3478c6;
+  box-shadow: 0 0 0 3px rgba(52, 120, 198, 0.12);
+}
+
+.dashboard .add-user-form .up-password-input-wrap input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 43px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.dashboard .up-password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  border: 0;
+  border-inline-start: 1px solid #dbe5f0;
+  background: transparent;
+  color: #4b627b;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.dashboard .up-password-toggle:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.dashboard .up-password-toggle:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+}
+
+.dashboard .up-password-checklist {
+  list-style: none;
+  margin: 4px 0 2px;
+  padding: 9px 11px;
+  border: 1px solid #e3ebf4;
+  border-radius: 9px;
+  background: #f8fbff;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.dashboard .up-password-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #64758b;
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.dashboard .up-password-rule svg {
+  flex-shrink: 0;
+  color: #94a3b8;
+}
+
+.dashboard .up-password-rule.is-met {
+  color: #15803d;
+  font-weight: 650;
+}
+
+.dashboard .up-password-rule.is-met svg {
+  color: #16a34a;
+}
+
+@media (max-width: 560px) {
+  .dashboard .up-password-checklist {
+    grid-template-columns: 1fr;
+  }
+}
+
+html[data-theme="dark"] .dashboard .add-user-form input.up-input-invalid,
+html[data-theme="dark"] .dashboard .add-user-form select.up-input-invalid,
+html[data-theme="dark"] .dashboard .up-password-input-wrap.up-input-invalid {
+  border-color: #f87171 !important;
+  background: #281317;
+}
+
+html[data-theme="dark"] .dashboard .up-field-error {
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .dashboard .up-password-input-wrap {
+  background: #0d1829;
+  border-color: #34465e;
+}
+
+html[data-theme="dark"] .dashboard .up-password-toggle {
+  border-inline-start-color: #2c3e55;
+  color: #9fb4cc;
+}
+
+html[data-theme="dark"] .dashboard .up-password-toggle:hover {
+  background: #182a42;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .dashboard .up-password-checklist {
+  background: #0e1828;
+  border-color: #29384d;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule {
+  color: #94a6bc;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule svg {
+  color: #64748b;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule.is-met {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .dashboard .up-password-rule.is-met svg {
+  color: #4ade80;
+}
+
+
+/* -- Unified Manage User Drawer -------------------------------------------- */
+
+.up-drawer.up-drawer-manage {
+  width: min(100%, 680px);
+}
+
+.up-manage-section {
+  border: 1px solid #e2eaf3;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.up-manage-section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf2f7;
+  color: #143254;
+}
+
+.up-manage-section-header h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #142b46;
+}
+
+.up-manage-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.up-manage-subblock + .up-manage-subblock {
+  border-top: 1px dashed #dce6f2;
+  padding-top: 14px;
+}
+
+.up-manage-subblock h5 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 750;
+  color: #1f3b5b;
+}
+
+.up-accordion {
+  border: 1px solid #e2eaf3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f8fbff;
+}
+
+.up-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border: none;
+  background: transparent;
+  color: #16365a;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: start;
+}
+
+.up-accordion-trigger:hover {
+  background: #eff6ff;
+}
+
+.up-accordion-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.up-accordion-trigger svg.up-chevron-open {
+  transform: rotate(180deg);
+}
+
+.up-accordion-panel {
+  padding: 12px 14px;
+  border-top: 1px solid #e2eaf3;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-theme="dark"] .up-manage-section {
+  background: #0e1828;
+  border-color: #29384d;
+}
+
+html[data-theme="dark"] .up-manage-section-header {
+  border-bottom-color: #233349;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .up-manage-section-header h4,
+html[data-theme="dark"] .up-manage-subblock h5 {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .up-manage-subblock + .up-manage-subblock {
+  border-top-color: #2c3e56;
+}
+
+html[data-theme="dark"] .up-accordion {
+  background: #132136;
+  border-color: #29384d;
+}
+
+html[data-theme="dark"] .up-accordion-trigger {
+  color: #e2ecf8;
+}
+
+html[data-theme="dark"] .up-accordion-trigger:hover {
+  background: #1b2f4d;
+}
+
+html[data-theme="dark"] .up-accordion-panel {
+  background: #0e1828;
+  border-top-color: #29384d;
 }

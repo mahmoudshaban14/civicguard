@@ -58,3 +58,15 @@ _project_metadata.jsonl
 
 # Visual Studio / IDE
 .vs/
+
+# local backups
+*.bak
+*.bak*
+*.backup*
+*.before-*
+*.pre-rebase-backup
+*-backup
+backup-*/
+backups/
+repair-backups/
+*-ui-backup-*/

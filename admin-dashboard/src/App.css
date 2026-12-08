@@ -1079,7 +1079,7 @@ textarea,
   border-radius: 9px;
 }
 
-.dashboard input:focus,
+.dashboard input:not([type="checkbox"]):focus,
 .dashboard select:focus,
 .dashboard textarea:focus {
   outline: none;
@@ -2797,7 +2797,7 @@ html[dir="ltr"] .dashboard .reports-heading-copy .page-description {
 }
 
 /* =====================================================
-   CivicGuard GIS page Ã¢â‚¬â€ aligned with Reports page
+   CivicGuard GIS page â€” aligned with Reports page
    ===================================================== */
 
 .dashboard .gis-section {
@@ -3228,7 +3228,7 @@ html[dir="ltr"] .dashboard .gis-table td {
   }
 }
 
-/* GIS header Ã¢â‚¬â€ match the Reports page heading */
+/* GIS header â€” match the Reports page heading */
 .dashboard .gis-header {
   display: flex;
   align-items: center;
@@ -4417,7 +4417,7 @@ html[dir="ltr"] .dashboard .notifications-page .notification-content {
 }
 
 
-/* Analytics header â€” match Reports and GIS command-center headers */
+/* Analytics header — match Reports and GIS command-center headers */
 .dashboard .analytics-page .analytics-heading {
   display: flex;
   align-items: center;
@@ -4844,7 +4844,7 @@ html[dir="ltr"] .dashboard .notifications-page .notification-content {
     grid-template-columns: 1fr;
   }
 }
-/* Users & Permissions â€” match Reports, GIS and Notifications headers */
+/* Users & Permissions — match Reports, GIS and Notifications headers */
 .dashboard .users-permissions-heading {
   background: linear-gradient(120deg, #10243d 0%, #183957 100%) !important;
   border: 0 !important;
@@ -6068,3 +6068,162 @@ html[data-theme="dark"] .dashboard .eyebrow {
   color: #a8b7ca;
 }
 
+
+/* CivicGuard - Reports table readability and consistent corners */
+.dashboard .reports-section .table-wrapper {
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  border: 1px solid #E2D8C5 !important;
+}
+
+.dashboard .reports-section table {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+}
+
+.dashboard .reports-section thead th {
+  color: #263D56 !important;
+  background: #F1EBDD !important;
+  font-weight: 700 !important;
+}
+
+.dashboard .reports-section tbody td {
+  color: #263D56 !important;
+  background: #FFFCF6;
+}
+
+.dashboard .reports-section tbody tr:hover td {
+  background: #F3EDE1 !important;
+}
+
+/* Consistent outer table corners */
+.dashboard .reports-section thead th:first-child {
+  border-start-start-radius: 12px !important;
+}
+
+.dashboard .reports-section thead th:last-child {
+  border-start-end-radius: 12px !important;
+}
+
+.dashboard .reports-section tbody tr:last-child td:first-child {
+  border-end-start-radius: 12px !important;
+}
+
+.dashboard .reports-section tbody tr:last-child td:last-child {
+  border-end-end-radius: 12px !important;
+}
+
+/* Dark mode */
+html[data-theme="dark"] .dashboard .reports-section .table-wrapper {
+  border-color: #34465E !important;
+}
+
+html[data-theme="dark"] .dashboard .reports-section thead th {
+  color: #F1EBDD !important;
+  background: #243B56 !important;
+}
+
+html[data-theme="dark"] .dashboard .reports-section tbody td {
+  color: #E5EDF7 !important;
+  background: #172B45 !important;
+}
+
+html[data-theme="dark"] .dashboard .reports-section tbody tr:hover td {
+  background: #203B59 !important;
+}
+
+
+/* Reports table: remove inward cell corner curves */
+.dashboard .reports-section thead th:first-child,
+.dashboard .reports-section thead th:last-child,
+.dashboard .reports-section tbody tr:last-child td:first-child,
+.dashboard .reports-section tbody tr:last-child td:last-child {
+  border-radius: 0 !important;
+}
+
+/* Keep rounding only on the outer table container */
+.dashboard .reports-section .table-wrapper {
+  border-radius: 14px !important;
+  overflow: hidden !important;
+}
+
+
+/* Match AI description text color with other report table cells */
+.dashboard .reports-section .ai-image-description-cell {
+  color: inherit !important;
+}
+
+/* GIS legend: keep labels and color indicators without card boxes */
+.dashboard .gis-legend {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Remove the outer GIS filters container box in both themes */
+.dashboard .gis-filters {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+
+/* Reports table checkbox focus cleanup */
+.dashboard .reports-section input[type="checkbox"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+/* Users & Permissions table refinement */
+/* Users & Permissions table refinement */
+.dashboard .users-table-wrap:has(.up-users-table) {
+  border: 1px solid #e1e8f0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.dashboard .users-table.up-users-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+.dashboard .users-table.up-users-table th,
+.dashboard .users-table.up-users-table td {
+  border-inline-end: 1px solid #e8edf3;
+}
+
+.dashboard .users-table.up-users-table th:last-child,
+.dashboard .users-table.up-users-table td:last-child {
+  border-inline-end: 0;
+}
+
+.dashboard .users-table.up-users-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+html[data-theme="dark"] .dashboard .users-table-wrap:has(.up-users-table) {
+  border-color: #293b50;
+}
+
+html[data-theme="dark"] .dashboard .users-table.up-users-table th,
+html[data-theme="dark"] .dashboard .users-table.up-users-table td {
+  border-inline-end-color: #293b50;
+}
+
+
+/* Remove unwanted inner edge lines at the first and last columns */
+
+/* Users table: remove inner cell corner rounding */
+/* Users table: remove inner cell corner rounding */
+.dashboard .users-table.up-users-table th,
+.dashboard .users-table.up-users-table td {
+  border-radius: 0 !important;
+}
+
+/* Users table: consistent email column separator */
