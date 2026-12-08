@@ -16,6 +16,7 @@ The authenticated actor (`p_actor`) is derived exclusively from the verified tok
 | Endpoint | Method | Admin | Dept Manager | Employee | Citizen |
 |---|---|---|---|---|---|
 | `/v1/work-orders` | `GET` | All | Own Dept | Assigned Only | 403 Forbidden |
+| `/v1/work-orders/assignees` | `GET` | All (optional `department_id`) | Own Dept | 403 Forbidden | 403 Forbidden |
 | `/v1/work-orders/:id` | `GET` | All | Own Dept | Assigned Only | 403 Forbidden |
 | `/v1/work-orders/:id/events` | `GET` | All | Own Dept | Assigned Only | 403 Forbidden |
 | `/v1/work-orders` | `POST` | Allowed | Own Dept | 403 Forbidden | 403 Forbidden |

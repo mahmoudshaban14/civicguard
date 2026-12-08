@@ -1,0 +1,283 @@
+diff --git a/backend/docs/work-orders-api.md b/backend/docs/work-orders-api.md
+index e2bd953..c242c41 100644
+--- a/backend/docs/work-orders-api.md
++++ b/backend/docs/work-orders-api.md
+@@ -16,6 +16,7 @@ The authenticated actor (`p_actor`) is derived exclusively from the verified tok
+ | Endpoint | Method | Admin | Dept Manager | Employee | Citizen |
+ |---|---|---|---|---|---|
+ | `/v1/work-orders` | `GET` | All | Own Dept | Assigned Only | 403 Forbidden |
++| `/v1/work-orders/assignees` | `GET` | All (optional `department_id`) | Own Dept | 403 Forbidden | 403 Forbidden |
+ | `/v1/work-orders/:id` | `GET` | All | Own Dept | Assigned Only | 403 Forbidden |
+ | `/v1/work-orders/:id/events` | `GET` | All | Own Dept | Assigned Only | 403 Forbidden |
+ | `/v1/work-orders` | `POST` | Allowed | Own Dept | 403 Forbidden | 403 Forbidden |
+diff --git a/backend/src/modules/work-orders/routes.ts b/backend/src/modules/work-orders/routes.ts
+index 7cd1e21..780edcb 100644
+--- a/backend/src/modules/work-orders/routes.ts
++++ b/backend/src/modules/work-orders/routes.ts
+@@ -4,6 +4,7 @@ import { validate } from '../../middleware/validate.js';
+ import {
+   workOrderIdParamSchema,
+   listWorkOrdersQuerySchema,
++  listAssigneesQuerySchema,
+   createWorkOrderSchema,
+   assignWorkOrderSchema,
+   submitWorkOrderCompletionSchema,
+@@ -13,6 +14,7 @@ import {
+ } from './schema.js';
+ import {
+   listWorkOrders,
++  listAssignees,
+   getWorkOrderById,
+   getWorkOrderEvents,
+   createWorkOrder,
+@@ -46,6 +48,23 @@ workOrdersRouter.get(
+   },
+ );
+ 
++// GET /v1/work-orders/assignees
++// Must stay above '/:id' so "assignees" is not parsed as a work order id.
++workOrdersRouter.get(
++  '/assignees',
++  async (req, res, next) => {
++    try {
++      // Parsed here (not via validate()) because Express 5's req.query is a getter,
++      // so the coerced values validate() writes back are not reliably visible.
++      const query = listAssigneesQuerySchema.parse(req.query);
++      const { assignees, total } = await listAssignees(req.user!, query);
++      res.json({ assignees, total, limit: query.limit, offset: query.offset });
++    } catch (err) {
++      next(err);
++    }
++  },
++);
++
+ // GET /v1/work-orders/:id
+ workOrdersRouter.get(
+   '/:id',
+diff --git a/backend/src/modules/work-orders/schema.ts b/backend/src/modules/work-orders/schema.ts
+index c16d3d3..3c7f68c 100644
+--- a/backend/src/modules/work-orders/schema.ts
++++ b/backend/src/modules/work-orders/schema.ts
+@@ -24,6 +24,16 @@ export const listWorkOrdersQuerySchema = z.object({
+ 
+ export type ListWorkOrdersQuery = z.infer<typeof listWorkOrdersQuerySchema>;
+ 
++export const listAssigneesQuerySchema = z.object({
++  // Honoured for admins only. Department managers are always scoped to their own
++  // department from the verified profile, whatever is sent here.
++  department_id: z.string().guid('Invalid department ID').optional(),
++  limit: z.coerce.number().int().min(1).max(100).default(50),
++  offset: z.coerce.number().int().min(0).default(0),
++});
++
++export type ListAssigneesQuery = z.infer<typeof listAssigneesQuerySchema>;
++
+ export const createWorkOrderSchema = z.object({
+   report_id: z.string().guid('Invalid report ID'),
+   department_id: z.string().guid('Invalid department ID'),
+diff --git a/backend/src/modules/work-orders/service.ts b/backend/src/modules/work-orders/service.ts
+index d8c8148..882030c 100644
+--- a/backend/src/modules/work-orders/service.ts
++++ b/backend/src/modules/work-orders/service.ts
+@@ -6,6 +6,7 @@ import { isDepartmentScoped, type Role } from '../../middleware/roles.js';
+ import { sniffImageMime } from '../analysis/service.js';
+ import type {
+   ListWorkOrdersQuery,
++  ListAssigneesQuery,
+   CreateWorkOrderInput,
+   AssignWorkOrderInput,
+   SubmitWorkOrderCompletionInput,
+@@ -102,6 +103,62 @@ async function assertCanViewWorkOrder(user: AuthUser, workOrderId: string) {
+   return wo;
+ }
+ 
++/**
++ * Employees that can be assigned work orders.
++ * Authorization and department isolation happen here, before the service-role read:
++ * - only admin and department_manager may call it;
++ * - a department_manager is always scoped to the department on their verified profile
++ *   (a department_id sent by the client is ignored);
++ * - an admin may optionally narrow the list with department_id.
++ */
++export async function listAssignees(user: AuthUser, query: ListAssigneesQuery) {
++  if (!MANAGER_ROLES.includes(user.role)) {
++    throw new AppError(
++      403,
++      'FORBIDDEN',
++      'Only admins and department managers can list assignable employees',
++    );
++  }
++
++  let departmentId: string | undefined;
++  if (user.role === 'department_manager') {
++    if (!user.department_id) {
++      throw new AppError(
++        403,
++        'FORBIDDEN',
++        'Department staff user is not associated with any department',
++      );
++    }
++    departmentId = user.department_id;
++  } else {
++    departmentId = query.department_id;
++  }
++
++  const supabase = getSupabaseAdmin();
++  let dbQuery = supabase
++    .from('profiles')
++    .select('id, full_name, display_name, email, role, department_id, is_active', {
++      count: 'exact',
++    })
++    .eq('role', EMPLOYEE_ROLE)
++    .eq('is_active', true);
++
++  if (departmentId) {
++    dbQuery = dbQuery.eq('department_id', departmentId);
++  }
++
++  const { data, error, count } = await dbQuery
++    .order('full_name', { ascending: true, nullsFirst: false })
++    .order('id', { ascending: true })
++    .range(query.offset, query.offset + query.limit - 1);
++
++  if (error) {
++    throw new Error(`Failed to list assignees: ${error.message}`);
++  }
++
++  return { assignees: data ?? [], total: count ?? 0 };
++}
++
+ export async function listWorkOrders(user: AuthUser, query: ListWorkOrdersQuery) {
+   if (user.role === 'citizen') {
+     throw new AppError(403, 'FORBIDDEN', 'Citizens cannot view work orders');
+diff --git a/backend/test/work-orders-assignees.test.ts b/backend/test/work-orders-assignees.test.ts
+new file mode 100644
+index 0000000..c09b23e
+--- /dev/null
++++ b/backend/test/work-orders-assignees.test.ts
+@@ -0,0 +1,125 @@
++import { describe, it, expect, vi, afterEach } from 'vitest';
++import request from 'supertest';
++import { app } from '../src/app.js';
++import * as clientModule from '../src/db/client.js';
++
++const DEPT_A = '10000000-0000-4000-8000-000000000001';
++const DEPT_B = '20000000-0000-4000-8000-000000000002';
++const MGR_A = '40000000-0000-4000-8000-000000000001';
++const ADMIN = '50000000-0000-4000-8000-000000000001';
++const CITIZEN = '60000000-0000-4000-8000-000000000001';
++const EMP_A = '30000000-0000-4000-8000-000000000001';
++
++interface Opts {
++  callerId: string;
++  role: string;
++  dept: string | null;
++}
++
++/** Mocks the admin client; returns the filters and range applied to the assignees query. */
++function setup(o: Opts) {
++  const eqCalls: [string, unknown][] = [];
++  const ranges: [number, number][] = [];
++  const row = {
++    id: EMP_A,
++    full_name: 'Emp A',
++    display_name: 'Emp',
++    email: 'e@x.test',
++    role: 'employee',
++    department_id: DEPT_A,
++    is_active: true,
++  };
++  const profileSelf = { id: o.callerId, role: o.role, department_id: o.dept, full_name: 'X', is_active: true };
++
++  vi.spyOn(clientModule, 'getSupabaseAdmin').mockReturnValue({
++    auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: o.callerId } }, error: null }) },
++    from: vi.fn(() => {
++      const b: Record<string, unknown> = {};
++      let isSelfLookup = true;
++      b.select = vi.fn((_cols: string, opts?: { count?: string }) => {
++        if (opts?.count) isSelfLookup = false;
++        return b;
++      });
++      b.eq = vi.fn((col: string, val: unknown) => {
++        if (col !== 'id') isSelfLookup = false;
++        if (!isSelfLookup) eqCalls.push([col, val]);
++        return b;
++      });
++      b.order = vi.fn().mockReturnValue(b);
++      b.range = vi.fn((from: number, to: number) => {
++        ranges.push([from, to]);
++        return b;
++      });
++      b.maybeSingle = vi.fn().mockResolvedValue({ data: profileSelf, error: null });
++      b.then = (resolve: (v: unknown) => void) => resolve({ data: [row], error: null, count: 1 });
++      return b;
++    }),
++  } as unknown as import('@supabase/supabase-js').SupabaseClient);
++
++  return { eqCalls, ranges };
++}
++
++const get = (qs = '') => request(app).get(`/v1/work-orders/assignees${qs}`).set('Authorization', 'Bearer t');
++
++afterEach(() => vi.restoreAllMocks());
++
++describe('GET /v1/work-orders/assignees', () => {
++  it('department manager gets active employees of their own department only', async () => {
++    const { eqCalls } = setup({ callerId: MGR_A, role: 'department_manager', dept: DEPT_A });
++    const res = await get();
++    expect(res.status).toBe(200);
++    expect(res.body.assignees).toHaveLength(1);
++    expect(res.body.total).toBe(1);
++    expect(eqCalls).toContainEqual(['role', 'employee']);
++    expect(eqCalls).toContainEqual(['is_active', true]);
++    expect(eqCalls).toContainEqual(['department_id', DEPT_A]);
++  });
++
++  it('ignores a department_id sent by a department manager', async () => {
++    const { eqCalls } = setup({ callerId: MGR_A, role: 'department_manager', dept: DEPT_A });
++    const res = await get(`?department_id=${DEPT_B}`);
++    expect(res.status).toBe(200);
++    expect(eqCalls).toContainEqual(['department_id', DEPT_A]);
++    expect(eqCalls).not.toContainEqual(['department_id', DEPT_B]);
++  });
++
++  it('rejects a department manager without a department', async () => {
++    setup({ callerId: MGR_A, role: 'department_manager', dept: null });
++    const res = await get();
++    expect(res.status).toBe(403);
++  });
++
++  it('admin sees all departments by default and can filter by department_id', async () => {
++    const all = setup({ callerId: ADMIN, role: 'admin', dept: null });
++    expect((await get()).status).toBe(200);
++    expect(all.eqCalls.some(([c]) => c === 'department_id')).toBe(false);
++    vi.restoreAllMocks();
++
++    const filtered = setup({ callerId: ADMIN, role: 'admin', dept: null });
++    expect((await get(`?department_id=${DEPT_B}`)).status).toBe(200);
++    expect(filtered.eqCalls).toContainEqual(['department_id', DEPT_B]);
++  });
++
++  it.each([
++    ['employee', EMP_A, DEPT_A],
++    ['citizen', CITIZEN, null],
++  ])('denies %s', async (role, id, dept) => {
++    setup({ callerId: id, role, dept });
++    const res = await get();
++    expect(res.status).toBe(403);
++  });
++
++  it('paginates with limit and offset', async () => {
++    const { ranges } = setup({ callerId: MGR_A, role: 'department_manager', dept: DEPT_A });
++    const res = await get('?limit=10&offset=20');
++    expect(res.status).toBe(200);
++    expect(res.body.limit).toBe(10);
++    expect(res.body.offset).toBe(20);
++    expect(ranges).toContainEqual([20, 29]);
++  });
++
++  it('rejects an invalid limit', async () => {
++    setup({ callerId: MGR_A, role: 'department_manager', dept: DEPT_A });
++    expect((await get('?limit=1000')).status).toBe(400);
++  });
++});

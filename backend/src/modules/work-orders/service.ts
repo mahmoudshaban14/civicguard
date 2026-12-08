@@ -6,6 +6,7 @@ import { isDepartmentScoped, type Role } from '../../middleware/roles.js';
 import { sniffImageMime } from '../analysis/service.js';
 import type {
   ListWorkOrdersQuery,
+  ListAssigneesQuery,
   CreateWorkOrderInput,
   AssignWorkOrderInput,
   SubmitWorkOrderCompletionInput,
@@ -100,6 +101,62 @@ async function assertCanViewWorkOrder(user: AuthUser, workOrderId: string) {
   }
 
   return wo;
+}
+
+/**
+ * Employees that can be assigned work orders.
+ * Authorization and department isolation happen here, before the service-role read:
+ * - only admin and department_manager may call it;
+ * - a department_manager is always scoped to the department on their verified profile
+ *   (a department_id sent by the client is ignored);
+ * - an admin may optionally narrow the list with department_id.
+ */
+export async function listAssignees(user: AuthUser, query: ListAssigneesQuery) {
+  if (!MANAGER_ROLES.includes(user.role)) {
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Only admins and department managers can list assignable employees',
+    );
+  }
+
+  let departmentId: string | undefined;
+  if (user.role === 'department_manager') {
+    if (!user.department_id) {
+      throw new AppError(
+        403,
+        'FORBIDDEN',
+        'Department staff user is not associated with any department',
+      );
+    }
+    departmentId = user.department_id;
+  } else {
+    departmentId = query.department_id;
+  }
+
+  const supabase = getSupabaseAdmin();
+  let dbQuery = supabase
+    .from('profiles')
+    .select('id, full_name, display_name, email, role, department_id, is_active', {
+      count: 'exact',
+    })
+    .eq('role', EMPLOYEE_ROLE)
+    .eq('is_active', true);
+
+  if (departmentId) {
+    dbQuery = dbQuery.eq('department_id', departmentId);
+  }
+
+  const { data, error, count } = await dbQuery
+    .order('full_name', { ascending: true, nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(query.offset, query.offset + query.limit - 1);
+
+  if (error) {
+    throw new Error(`Failed to list assignees: ${error.message}`);
+  }
+
+  return { assignees: data ?? [], total: count ?? 0 };
 }
 
 export async function listWorkOrders(user: AuthUser, query: ListWorkOrdersQuery) {

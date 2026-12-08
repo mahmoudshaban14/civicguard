@@ -24,6 +24,16 @@ export const listWorkOrdersQuerySchema = z.object({
 
 export type ListWorkOrdersQuery = z.infer<typeof listWorkOrdersQuerySchema>;
 
+export const listAssigneesQuerySchema = z.object({
+  // Honoured for admins only. Department managers are always scoped to their own
+  // department from the verified profile, whatever is sent here.
+  department_id: z.string().guid('Invalid department ID').optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export type ListAssigneesQuery = z.infer<typeof listAssigneesQuerySchema>;
+
 export const createWorkOrderSchema = z.object({
   report_id: z.string().guid('Invalid report ID'),
   department_id: z.string().guid('Invalid department ID'),

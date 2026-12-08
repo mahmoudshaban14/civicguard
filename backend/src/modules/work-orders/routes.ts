@@ -4,6 +4,7 @@ import { validate } from '../../middleware/validate.js';
 import {
   workOrderIdParamSchema,
   listWorkOrdersQuerySchema,
+  listAssigneesQuerySchema,
   createWorkOrderSchema,
   assignWorkOrderSchema,
   submitWorkOrderCompletionSchema,
@@ -13,6 +14,7 @@ import {
 } from './schema.js';
 import {
   listWorkOrders,
+  listAssignees,
   getWorkOrderById,
   getWorkOrderEvents,
   createWorkOrder,
@@ -40,6 +42,23 @@ workOrdersRouter.get(
         req.query as unknown as import('./schema.js').ListWorkOrdersQuery,
       );
       res.json({ work_orders: workOrders });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// GET /v1/work-orders/assignees
+// Must stay above '/:id' so "assignees" is not parsed as a work order id.
+workOrdersRouter.get(
+  '/assignees',
+  async (req, res, next) => {
+    try {
+      // Parsed here (not via validate()) because Express 5's req.query is a getter,
+      // so the coerced values validate() writes back are not reliably visible.
+      const query = listAssigneesQuerySchema.parse(req.query);
+      const { assignees, total } = await listAssignees(req.user!, query);
+      res.json({ assignees, total, limit: query.limit, offset: query.offset });
     } catch (err) {
       next(err);
     }
