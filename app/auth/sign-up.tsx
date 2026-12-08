@@ -1,18 +1,14 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-  SafeAreaView,
-  ScrollView,
-} from 'react-native';
+import { Alert, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
+
+import { AuthShell } from '@/components/civic/AuthShell';
+import { CivicButton } from '@/components/civic/CivicButton';
+import { CivicInput } from '@/components/civic/CivicInput';
 import { supabase } from '@/lib/supabase';
 import { useLanguage } from '@/lib/LanguageContext';
-import { Eye, EyeOff } from 'lucide-react-native';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { BRAND, FONTS } from '@/lib/theme';
 
 const parseDigits = (str: string) => {
   return str.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d).toString());
@@ -44,9 +40,8 @@ export default function SignUpScreen() {
   const [loading, setLoading] = useState(false);
 
   const { lang, toggleLanguage } = useLanguage();
-
-  // 2. حالة إظهار / إخفاء كلمة المرور
-  const [showPassword, setShowPassword] = useState(false);
+  const { palette } = useAppTheme();
+  const isRTL = lang === 'ar';
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
 
@@ -57,9 +52,9 @@ export default function SignUpScreen() {
       fullNameLabel: 'الاسم بالكامل',
       fullNamePlaceholder: 'مثال: يوسف تامر',
       nationalIdLabel: 'الرقم القومي (14 رقم)',
-      nationalIdPlaceholder: 'مثال: 29901011234567',
+      nationalIdPlaceholder: '29901011234567',
       phoneLabel: 'رقم الهاتف المحمول',
-      phonePlaceholder: 'مثال: 01012345678',
+      phonePlaceholder: '01012345678',
       emailLabel: 'البريد الإلكتروني',
       emailPlaceholder: 'example@gmail.com',
       passwordLabel: 'كلمة المرور',
@@ -68,8 +63,6 @@ export default function SignUpScreen() {
       signUpBtn: 'إنشاء الحساب',
       loadingBtn: 'جاري إنشاء الحساب...',
       loginLink: 'لديك حساب بالفعل؟ تسجيل الدخول',
-      switchLangText: 'English',
-      textAlign: 'right' as const,
       errFullName: 'الاسم يفضل أن يحتوي على حروف فقط وبدون أرقام أو رموز',
       errNationalId: 'الرقم القومي يجب أن يتكون من 14 رقم فقط',
       errPhone: 'يرجى إدخال رقم موبايل مصري صحيح مكون من 11 رقم يبدأ بـ (010, 011, 012, 015)',
@@ -88,9 +81,9 @@ export default function SignUpScreen() {
       fullNameLabel: 'Full Name',
       fullNamePlaceholder: 'e.g., Youssef Tamer',
       nationalIdLabel: 'National ID (14 digits)',
-      nationalIdPlaceholder: 'e.g., 29901011234567',
+      nationalIdPlaceholder: '29901011234567',
       phoneLabel: 'Mobile Phone Number',
-      phonePlaceholder: 'e.g., 01012345678',
+      phonePlaceholder: '01012345678',
       emailLabel: 'Email Address',
       emailPlaceholder: 'example@gmail.com',
       passwordLabel: 'Password',
@@ -99,8 +92,6 @@ export default function SignUpScreen() {
       signUpBtn: 'Create Account',
       loadingBtn: 'Creating Account...',
       loginLink: 'Already have an account? Log In',
-      switchLangText: 'عربي',
-      textAlign: 'left' as const,
       errFullName: 'Full name must contain letters and spaces only',
       errNationalId: 'National ID must be exactly 14 digits',
       errPhone: 'Please enter a valid 11-digit Egyptian phone number starting with (010, 011, 012, 015)',
@@ -116,22 +107,22 @@ export default function SignUpScreen() {
   }[lang];
 
   const getPasswordStrength = (pass: string) => {
-    if (!pass) return { score: 0, label: '', color: '#E2E8F0' };
+    if (!pass) return { score: 0, label: '', color: palette.border };
     let score = 0;
     if (pass.length >= 8) score++;
     if (/[0-9]/.test(pass)) score++;
     if (/[a-z]/.test(pass) && /[A-Z]/.test(pass)) score++;
     if (/[^A-Za-z0-9]/.test(pass)) score++;
 
-    if (score <= 2) return { score: 1, label: t.weak, color: '#DC2626' };
-    if (score === 3) return { score: 2, label: t.medium, color: '#D97706' };
-    return { score: 3, label: t.strong, color: '#2563EB' };
+    if (score <= 2) return { score: 1, label: t.weak, color: BRAND.danger };
+    if (score === 3) return { score: 2, label: t.medium, color: BRAND.warning };
+    return { score: 3, label: t.strong, color: BRAND.teal };
   };
 
   const passwordStrength = getPasswordStrength(password);
 
   const handleSignUp = async () => {
-    let newErrors: { [key: string]: string } = {};
+    const newErrors: { [key: string]: string } = {};
 
     const cleanNationalId = parseDigits(nationalId.trim());
     const cleanPhone = parseDigits(phone.trim());
@@ -160,13 +151,15 @@ export default function SignUpScreen() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signUp({
+      // 1. إنشاء الحساب في Supabase Auth مع الـ metadata كاملة
+      const { data: signUpData, error } = await supabase.auth.signUp({
         email: email.trim(),
         password: password,
         options: {
           data: {
             full_name: fullName.trim(),
             national_id: cleanNationalId,
+            phone_number: cleanPhone,
             phone: cleanPhone,
           },
         },
@@ -178,11 +171,66 @@ export default function SignUpScreen() {
         return;
       }
 
-      setLoading(false);
+      const userId = signUpData.user?.id;
 
-      Alert.alert(t.alertSuccessTitle, t.alertSuccessMsg, [
-        { text: t.alertOk, onPress: () => router.replace('/(tabs)') },
-      ]);
+      // 2. لو فيه session (مفيش email confirmation)، نكمل ونتحقق من الداتا
+      if (signUpData.session && userId) {
+        // نضمن إن الـ metadata وصلت وتشغّل الـ triggers
+        await supabase.auth.updateUser({
+          data: {
+            full_name: fullName.trim(),
+            national_id: cleanNationalId,
+            phone_number: cleanPhone,
+            phone: cleanPhone,
+          },
+        });
+
+        // نعمل update للأعمدة المسموح بيها للـ authenticated user
+        await supabase
+          .from('profiles')
+          .update({ full_name: fullName.trim(), display_name: fullName.trim() })
+          .eq('id', userId);
+
+        // 3. نتحقق عبر البيكند: لو الـ login نجح بالرقم القومي = البيانات اتحفظت ✅
+        const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+        const verifyRes = await fetch(`${apiUrl}/v1/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: cleanNationalId, password }),
+        });
+        const verifyJson = (await verifyRes.json()) as { session?: object };
+        const dataSaved = verifyRes.ok && !!verifyJson.session;
+
+        // 4. نعمل sign out عشان اليوزر يسجّل دخوله يدوياً
+        await supabase.auth.signOut();
+
+        setLoading(false);
+
+        if (dataSaved) {
+          Alert.alert(
+            t.alertSuccessTitle,
+            t.alertSuccessMsg,
+            [{ text: t.alertOk, onPress: () => router.replace('/auth/login') }],
+          );
+        } else {
+          Alert.alert(
+            lang === 'ar' ? 'فشل حفظ البيانات' : 'Data Save Failed',
+            lang === 'ar'
+              ? 'تم إنشاء الحساب لكن بياناتك لم تُحفظ بالكامل. يرجى التواصل مع الدعم.'
+              : 'Account created but your profile data was not fully saved. Please contact support.',
+            [{ text: lang === 'ar' ? 'حسناً' : 'OK' }],
+          );
+        }
+      } else {
+        setLoading(false);
+        Alert.alert(
+          t.alertSuccessTitle,
+          lang === 'ar'
+            ? 'تم إنشاء حسابك! تحقق من بريدك الإلكتروني لتأكيد الحساب ثم سجّل الدخول.'
+            : 'Account created! Check your email to confirm your account, then log in.',
+          [{ text: t.alertOk, onPress: () => router.replace('/auth/login') }],
+        );
+      }
     } catch (err: unknown) {
       setLoading(false);
       const message = err instanceof Error ? err.message : 'An unexpected error occurred';
@@ -191,295 +239,163 @@ export default function SignUpScreen() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#F1F5F9' }}>
-      <ScrollView
-        contentContainerStyle={{
-          padding: 24,
-          paddingTop: 36,
-          paddingBottom: 40,
-          justifyContent: 'center',
-          alignItems: 'center',
-          minHeight: '100%',
+    <AuthShell
+      title={t.title}
+      subtitle={t.subtitle}
+      lang={lang}
+      maxWidth={480}
+      onToggleLanguage={() => {
+        toggleLanguage();
+        setErrors({});
+      }}
+    >
+      <CivicInput
+        label={t.fullNameLabel}
+        placeholder={t.fullNamePlaceholder}
+        value={fullName}
+        maxLength={50}
+        onChangeText={(val) => {
+          const filtered = val.replace(/[^a-zA-Z\u0600-\u06FF\s]/g, '');
+          setFullName(filtered);
+          setErrors((prev) => ({ ...prev, fullName: '' }));
         }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}>
-          {/* زر تحويل اللغة */}
-          <View style={{ marginBottom: 16, flexDirection: 'row', justifyContent: 'flex-end' }}>
-            <TouchableOpacity
-              onPress={() => {
-                toggleLanguage();
-                setErrors({});
-              }}
-              activeOpacity={0.8}
-              style={{
-                backgroundColor: '#FFFFFF',
-                paddingVertical: 8,
-                paddingHorizontal: 16,
-                borderRadius: 24,
-                borderWidth: 1.5,
-                borderColor: '#1E293B',
-                shadowColor: '#1E293B',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.1,
-                shadowRadius: 4,
-                elevation: 3,
-              }}
-            >
-              <Text style={{ color: '#1E293B', fontWeight: '800', fontSize: 13 }}>
-                {t.switchLangText}
-              </Text>
-            </TouchableOpacity>
-          </View>
+        error={errors.fullName}
+        isRTL={isRTL}
+      />
 
-          {/* الكارت الرئيسي */}
+      <CivicInput
+        label={t.nationalIdLabel}
+        placeholder={t.nationalIdPlaceholder}
+        value={nationalId}
+        keyboardType="numeric"
+        maxLength={14}
+        onChangeText={(val) => {
+          const filtered = val.replace(/[^0-9٠-٩]/g, '');
+          setNationalId(filtered);
+          setErrors((prev) => ({ ...prev, nationalId: '' }));
+        }}
+        error={errors.nationalId}
+        isRTL={isRTL}
+        forceLtrInput
+      />
+
+      <CivicInput
+        label={t.phoneLabel}
+        placeholder={t.phonePlaceholder}
+        value={phone}
+        keyboardType="phone-pad"
+        maxLength={11}
+        onChangeText={(val) => {
+          const filtered = val.replace(/[^0-9٠-٩]/g, '');
+          setPhone(filtered);
+          setErrors((prev) => ({ ...prev, phone: '' }));
+        }}
+        error={errors.phone}
+        isRTL={isRTL}
+        forceLtrInput
+      />
+
+      <CivicInput
+        label={t.emailLabel}
+        placeholder={t.emailPlaceholder}
+        value={email}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        onChangeText={(val) => {
+          setEmail(val);
+          setErrors((prev) => ({ ...prev, email: '' }));
+        }}
+        error={errors.email}
+        isRTL={isRTL}
+        forceLtrInput
+      />
+
+      <CivicInput
+        label={t.passwordLabel}
+        placeholder={t.passwordPlaceholder}
+        value={password}
+        onChangeText={(val) => {
+          setPassword(val);
+          setErrors((prev) => ({ ...prev, password: '' }));
+        }}
+        secureTextEntry
+        passwordToggle
+        error={errors.password}
+        isRTL={isRTL}
+        containerStyle={{ marginBottom: password ? 6 : 20 }}
+      />
+
+      {password ? (
+        <View style={{ marginBottom: 20 }}>
           <View
             style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: 24,
-              padding: 24,
-              shadowColor: '#0F172A',
-              shadowOffset: { width: 0, height: 10 },
-              shadowOpacity: 0.08,
-              shadowRadius: 20,
-              elevation: 5,
-              borderWidth: 1,
-              borderColor: '#E2E8F0',
+              flexDirection: 'row',
+              height: 5,
+              borderRadius: 3,
+              overflow: 'hidden',
+              backgroundColor: palette.border,
+              gap: 3,
             }}
           >
-            <Text style={{ fontSize: 24, fontWeight: '800', color: '#0F172A', marginBottom: 4, textAlign: t.textAlign }}>
-              {t.title}
-            </Text>
-            <Text style={{ fontSize: 13, color: '#64748B', marginBottom: 20, textAlign: t.textAlign, lineHeight: 20 }}>
-              {t.subtitle}
-            </Text>
-
-            {/* الاسم الكامل */}
-            <View style={{ marginBottom: 14 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', marginBottom: 6, textAlign: t.textAlign, color: '#334155' }}>
-                {t.fullNameLabel}
-              </Text>
-              <TextInput
-                placeholder={t.fullNamePlaceholder}
-                value={fullName}
-                maxLength={50}
-                onChangeText={(val) => {
-                  const filtered = val.replace(/[^a-zA-Z\u0600-\u06FF\s]/g, '');
-                  setFullName(filtered);
-                  setErrors((prev) => ({ ...prev, fullName: '' }));
-                }}
-                placeholderTextColor="#94A3B8"
-                style={{
-                  backgroundColor: '#F8FAFC',
-                  borderWidth: 1.5,
-                  borderColor: errors.fullName ? '#DC2626' : '#CBD5E1',
-                  borderRadius: 14,
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  textAlign: t.textAlign,
-                  fontSize: 14,
-                  color: '#0F172A',
-                }}
-              />
-              {errors.fullName ? <Text style={{ color: '#DC2626', fontSize: 11.5, marginTop: 4, textAlign: t.textAlign }}>{errors.fullName}</Text> : null}
-            </View>
-
-            {/* الرقم القومي */}
-            <View style={{ marginBottom: 14 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', marginBottom: 6, textAlign: t.textAlign, color: '#334155' }}>
-                {t.nationalIdLabel}
-              </Text>
-              <TextInput
-                placeholder={t.nationalIdPlaceholder}
-                value={nationalId}
-                keyboardType="numeric"
-                maxLength={14}
-                onChangeText={(val) => {
-                  const filtered = val.replace(/[^0-9٠-٩]/g, '');
-                  setNationalId(filtered);
-                  setErrors((prev) => ({ ...prev, nationalId: '' }));
-                }}
-                placeholderTextColor="#94A3B8"
-                style={{
-                  backgroundColor: '#F8FAFC',
-                  borderWidth: 1.5,
-                  borderColor: errors.nationalId ? '#DC2626' : '#CBD5E1',
-                  borderRadius: 14,
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  textAlign: t.textAlign,
-                  fontSize: 14,
-                  color: '#0F172A',
-                }}
-              />
-              {errors.nationalId ? <Text style={{ color: '#DC2626', fontSize: 11.5, marginTop: 4, textAlign: t.textAlign }}>{errors.nationalId}</Text> : null}
-            </View>
-
-            {/* رقم الموبايل */}
-            <View style={{ marginBottom: 14 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', marginBottom: 6, textAlign: t.textAlign, color: '#334155' }}>
-                {t.phoneLabel}
-              </Text>
-              <TextInput
-                placeholder={t.phonePlaceholder}
-                value={phone}
-                keyboardType="phone-pad"
-                maxLength={11}
-                onChangeText={(val) => {
-                  const filtered = val.replace(/[^0-9٠-٩]/g, '');
-                  setPhone(filtered);
-                  setErrors((prev) => ({ ...prev, phone: '' }));
-                }}
-                placeholderTextColor="#94A3B8"
-                style={{
-                  backgroundColor: '#F8FAFC',
-                  borderWidth: 1.5,
-                  borderColor: errors.phone ? '#DC2626' : '#CBD5E1',
-                  borderRadius: 14,
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  textAlign: t.textAlign,
-                  fontSize: 14,
-                  color: '#0F172A',
-                }}
-              />
-              {errors.phone ? <Text style={{ color: '#DC2626', fontSize: 11.5, marginTop: 4, textAlign: t.textAlign }}>{errors.phone}</Text> : null}
-            </View>
-
-            {/* البريد الإلكتروني */}
-            <View style={{ marginBottom: 14 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', marginBottom: 6, textAlign: t.textAlign, color: '#334155' }}>
-                {t.emailLabel}
-              </Text>
-              <TextInput
-                placeholder={t.emailPlaceholder}
-                value={email}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                onChangeText={(val) => {
-                  setEmail(val);
-                  setErrors((prev) => ({ ...prev, email: '' }));
-                }}
-                placeholderTextColor="#94A3B8"
-                style={{
-                  backgroundColor: '#F8FAFC',
-                  borderWidth: 1.5,
-                  borderColor: errors.email ? '#DC2626' : '#CBD5E1',
-                  borderRadius: 14,
-                  paddingVertical: 12,
-                  paddingHorizontal: 16,
-                  textAlign: t.textAlign,
-                  fontSize: 14,
-                  color: '#0F172A',
-                }}
-              />
-              {errors.email ? <Text style={{ color: '#DC2626', fontSize: 11.5, marginTop: 4, textAlign: t.textAlign }}>{errors.email}</Text> : null}
-            </View>
-
-            {/* كلمة المرور مع زر Show / Hide Password */}
-            <View style={{ marginBottom: 20 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', marginBottom: 6, textAlign: t.textAlign, color: '#334155' }}>
-                {t.passwordLabel}
-              </Text>
-              <View
-                style={{
-                  flexDirection: lang === 'ar' ? 'row-reverse' : 'row',
-                  alignItems: 'center',
-                  backgroundColor: '#F8FAFC',
-                  borderWidth: 1.5,
-                  borderColor: errors.password ? '#DC2626' : '#CBD5E1',
-                  borderRadius: 14,
-                  paddingHorizontal: 14,
-                }}
-              >
-                <TextInput
-                  placeholder={t.passwordPlaceholder}
-                  value={password}
-                  secureTextEntry={!showPassword}
-                  onChangeText={(val) => {
-                    setPassword(val);
-                    setErrors((prev) => ({ ...prev, password: '' }));
-                  }}
-                  placeholderTextColor="#94A3B8"
-                  style={{
-                    flex: 1,
-                    paddingVertical: 12,
-                    textAlign: t.textAlign,
-                    fontSize: 14,
-                    color: '#0F172A',
-                    fontWeight: '500',
-                  }}
-                />
-                <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
-                  activeOpacity={0.7}
-                  style={{ padding: 6 }}
-                >
-                  {showPassword ? (
-                    <EyeOff size={20} color="#64748B" />
-                  ) : (
-                    <Eye size={20} color="#64748B" />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {password ? (
-                <View style={{ marginTop: 8 }}>
-                  <View style={{ flexDirection: 'row', height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: '#E2E8F0' }}>
-                    <View style={{ flex: 1, backgroundColor: passwordStrength.score >= 1 ? passwordStrength.color : '#E2E8F0', marginRight: 2 }} />
-                    <View style={{ flex: 1, backgroundColor: passwordStrength.score >= 2 ? passwordStrength.color : '#E2E8F0', marginRight: 2 }} />
-                    <View style={{ flex: 1, backgroundColor: passwordStrength.score >= 3 ? passwordStrength.color : '#E2E8F0' }} />
-                  </View>
-                  <Text style={{ color: passwordStrength.color, fontSize: 11.5, fontWeight: '700', marginTop: 4, textAlign: t.textAlign }}>
-                    {t.passStrengthLabel}{passwordStrength.label}
-                  </Text>
-                </View>
-              ) : null}
-
-              {errors.password ? <Text style={{ color: '#DC2626', fontSize: 11.5, marginTop: 4, textAlign: t.textAlign }}>{errors.password}</Text> : null}
-            </View>
-
-            {/* زر إنشاء الحساب */}
-            <TouchableOpacity
-              onPress={handleSignUp}
-              disabled={loading}
-              activeOpacity={0.8}
+            <View
               style={{
-                backgroundColor: loading ? '#60A5FA' : '#1E3A8A',
-                paddingVertical: 16,
-                borderRadius: 14,
-                alignItems: 'center',
-                marginBottom: 16,
-                shadowColor: '#1E3A8A',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: loading ? 0.1 : 0.3,
-                shadowRadius: 8,
-                elevation: loading ? 1 : 4,
+                flex: 1,
+                backgroundColor: passwordStrength.score >= 1 ? passwordStrength.color : palette.border,
+                borderRadius: 3,
               }}
-            >
-              {loading ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                  <ActivityIndicator color="#FFFFFF" size="small" style={{ marginHorizontal: 8 }} />
-                  <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>
-                    {t.loadingBtn}
-                  </Text>
-                </View>
-              ) : (
-                <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>
-                  {t.signUpBtn}
-                </Text>
-              )}
-            </TouchableOpacity>
-
-            {/* رابط تسجيل الدخول */}
-            <TouchableOpacity onPress={() => router.push('/auth/login')}>
-              <Text style={{ textAlign: 'center', color: '#2563EB', fontWeight: '700', fontSize: 13.5, marginTop: 4 }}>
-                {t.loginLink}
-              </Text>
-            </TouchableOpacity>
+            />
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: passwordStrength.score >= 2 ? passwordStrength.color : palette.border,
+                borderRadius: 3,
+              }}
+            />
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: passwordStrength.score >= 3 ? passwordStrength.color : palette.border,
+                borderRadius: 3,
+              }}
+            />
           </View>
+          <Text
+            style={{
+              color: passwordStrength.color,
+              fontSize: 11.5,
+              fontFamily: FONTS.bold,
+              marginTop: 5,
+              textAlign: isRTL ? 'right' : 'left',
+            }}
+          >
+            {t.passStrengthLabel}
+            {passwordStrength.label}
+          </Text>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      ) : null}
+
+      <CivicButton
+        label={loading ? t.loadingBtn : t.signUpBtn}
+        onPress={() => void handleSignUp()}
+        loading={loading}
+        isRTL={isRTL}
+      />
+
+      <TouchableOpacity
+        onPress={() => router.push('/auth/login')}
+        style={{ marginTop: 18, paddingVertical: 4 }}
+      >
+        <Text
+          style={{
+            textAlign: 'center',
+            color: palette.primary,
+            fontFamily: FONTS.bold,
+            fontSize: 13.5,
+          }}
+        >
+          {t.loginLink}
+        </Text>
+      </TouchableOpacity>
+    </AuthShell>
   );
 }

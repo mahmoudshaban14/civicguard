@@ -1,12 +1,16 @@
-import { useState, useEffect } from 'react';
-import { View, TextInput, Alert, ScrollView } from 'react-native';
-import { Button, Typography } from 'heroui-native';
+import { useEffect, useState } from 'react';
+import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Screen } from '@/components/civic/Screen';
+import { Mail, Phone, Save, User } from 'lucide-react-native';
+
 import { AppHeader } from '@/components/civic/AppHeader';
+import { CivicButton } from '@/components/civic/CivicButton';
+import { CivicInput } from '@/components/civic/CivicInput';
+import { Screen } from '@/components/civic/Screen';
 import { supabase } from '@/lib/supabase';
-import { User, Mail, Phone, Save } from 'lucide-react-native';
 import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { FONTS, RADII, createShadow } from '@/lib/theme';
 
 export default function AccountScreen() {
   const [fullName, setFullName] = useState('');
@@ -14,11 +18,14 @@ export default function AccountScreen() {
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const { lang } = useLanguage();
+  const { palette } = useAppTheme();
+  const isAr = lang === 'ar';
 
   useEffect(() => {
     async function getUserData() {
-      // جلب بيانات المستخدم من Supabase
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (user) {
         setEmail(user.email || '');
         setFullName(user.user_metadata?.full_name || user.email?.split('@')[0] || '');
@@ -31,8 +38,8 @@ export default function AccountScreen() {
   const handleUpdateProfile = async () => {
     if (!fullName.trim()) {
       Alert.alert(
-        lang === 'ar' ? 'تنبيه' : 'Notice',
-        lang === 'ar' ? 'يرجى إدخال الاسم الكامل' : 'Please enter your full name'
+        isAr ? 'تنبيه' : 'Notice',
+        isAr ? 'يرجى إدخال الاسم الكامل' : 'Please enter your full name',
       );
       return;
     }
@@ -45,116 +52,105 @@ export default function AccountScreen() {
     setLoading(false);
     if (error) {
       Alert.alert(
-        lang === 'ar' ? 'خطأ' : 'Error',
-        (lang === 'ar' ? 'حدث خطأ أثناء تحديث البيانات: ' : 'Error updating profile: ') + error.message
+        isAr ? 'خطأ' : 'Error',
+        (isAr ? 'حدث خطأ أثناء تحديث البيانات: ' : 'Error updating profile: ') + error.message,
       );
     } else {
       Alert.alert(
-        lang === 'ar' ? 'تم بنجاح' : 'Success',
-        lang === 'ar' ? 'تم حفظ بيانات الحساب بنجاح!' : 'Account updated successfully!',
-        [{ text: lang === 'ar' ? 'موافق' : 'OK', onPress: () => router.back() }]
+        isAr ? 'تم بنجاح' : 'Success',
+        isAr ? 'تم حفظ بيانات الحساب بنجاح!' : 'Account updated successfully!',
+        [{ text: isAr ? 'موافق' : 'OK', onPress: () => router.back() }],
       );
     }
   };
 
-  const isAr = lang === 'ar';
-
   return (
     <Screen>
-      <AppHeader title={isAr ? 'إعدادات الحساب' : 'Account Settings'} showBack />
-      <ScrollView showsVerticalScrollIndicator={false} className="px-1">
-        
-        {/* هيدر الصفحة */}
-        <View className="mb-6 mt-2">
-          <Typography.Heading type="h3" className={`text-civic-deep ${isAr ? 'text-right' : 'text-left'}`}>
-            {isAr ? 'تعديل البيانات الشخصية' : 'Edit Personal Profile'}
-          </Typography.Heading>
-          <Typography.Paragraph className={`text-gray-500 mt-1 text-sm ${isAr ? 'text-right' : 'text-left'}`}>
-            {isAr ? 'يمكنك مراجعة وتحديث بياناتك المسجلة في المنظومة' : 'Review and update your registered account details'}
-          </Typography.Paragraph>
-        </View>
+      <AppHeader
+        title={isAr ? 'إعدادات الحساب' : 'Account Settings'}
+        eyebrow={isAr ? 'البيانات الشخصية' : 'PERSONAL PROFILE'}
+        showBack
+      />
 
-        {/* حقول إدخال البيانات */}
-        <View className="space-y-4">
-          
-          {/* الاسم الكامل */}
-          <View>
-            <Typography.Paragraph className={`mb-1.5 font-medium text-gray-700 ${isAr ? 'text-right' : 'text-left'}`}>
-              {isAr ? 'الاسم بالكامل' : 'Full Name'}
-            </Typography.Paragraph>
-            <View className={`flex-row items-center border border-gray-300 bg-white rounded-2xl px-4 py-3 shadow-sm ${isAr ? '' : 'flex-row-reverse'}`}>
-              <User size={20} color="#167A62" />
-              <TextInput
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder={isAr ? 'مثال: يوسف تامر' : 'e.g., Youssef Tamer'}
-                placeholderTextColor="#A0AEC0"
-                className={`flex-1 text-base text-gray-800 ${isAr ? 'text-right ml-2' : 'text-left mr-2'}`}
-              />
-            </View>
-          </View>
+      <Text
+        style={{
+          color: palette.textSecondary,
+          fontSize: 13.5,
+          fontFamily: FONTS.regular,
+          lineHeight: 20,
+          marginBottom: 18,
+          textAlign: isAr ? 'right' : 'left',
+        }}
+      >
+        {isAr
+          ? 'يمكنك مراجعة وتحديث بياناتك المسجلة في المنظومة'
+          : 'Review and update your registered account details'}
+      </Text>
 
-          {/* البريد الإلكتروني (غير قابل للتعديل) */}
-          <View className="mt-4">
-            <Typography.Paragraph className={`mb-1.5 font-medium text-gray-700 ${isAr ? 'text-right' : 'text-left'}`}>
-              {isAr ? 'البريد الإلكتروني' : 'Email Address'}
-            </Typography.Paragraph>
-            <View className={`flex-row items-center border border-gray-200 bg-gray-100 rounded-2xl px-4 py-3 ${isAr ? '' : 'flex-row-reverse'}`}>
-              <Mail size={20} color="#8A9894" />
-              <TextInput
-                value={email}
-                editable={false}
-                placeholder="email@example.com"
-                className={`flex-1 text-base text-gray-500 ${isAr ? 'text-right ml-2' : 'text-left mr-2'}`}
-              />
-            </View>
-          </View>
+      <View
+        style={[
+          {
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            borderWidth: 1,
+            borderRadius: RADII.card,
+            padding: 18,
+            marginBottom: 20,
+          },
+          createShadow('card', palette.shadowColor),
+        ]}
+      >
+        <CivicInput
+          label={isAr ? 'الاسم بالكامل' : 'Full Name'}
+          value={fullName}
+          onChangeText={setFullName}
+          placeholder={isAr ? 'مثال: يوسف تامر' : 'e.g., Youssef Tamer'}
+          isRTL={isAr}
+          leadingIcon={<User size={18} color={palette.primary} />}
+        />
 
-          {/* رقم الهاتف */}
-          <View className="mt-4">
-            <Typography.Paragraph className={`mb-1.5 font-medium text-gray-700 ${isAr ? 'text-right' : 'text-left'}`}>
-              {isAr ? 'رقم الهاتف' : 'Phone Number'}
-            </Typography.Paragraph>
-            <View className={`flex-row items-center border border-gray-300 bg-white rounded-2xl px-4 py-3 shadow-sm ${isAr ? '' : 'flex-row-reverse'}`}>
-              <Phone size={20} color="#167A62" />
-              <TextInput
-                value={phone}
-                onChangeText={setPhone}
-                keyboardType="phone-pad"
-                placeholder={isAr ? 'مثال: 01012345678' : 'e.g., 01012345678'}
-                placeholderTextColor="#A0AEC0"
-                className={`flex-1 text-base text-gray-800 ${isAr ? 'text-right ml-2' : 'text-left mr-2'}`}
-              />
-            </View>
-          </View>
+        <CivicInput
+          label={isAr ? 'البريد الإلكتروني' : 'Email Address'}
+          value={email}
+          editable={false}
+          placeholder="email@example.com"
+          isRTL={isAr}
+          forceLtrInput
+          leadingIcon={<Mail size={18} color={palette.textMuted} />}
+          helper={
+            isAr
+              ? 'البريد الإلكتروني مرتبط بحسابك الوطني ولا يمكن تعديله هنا.'
+              : 'Email address is linked to your account and cannot be changed here.'
+          }
+        />
 
-        </View>
+        <CivicInput
+          label={isAr ? 'رقم الهاتف' : 'Phone Number'}
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
+          placeholder={isAr ? '01012345678' : '01012345678'}
+          isRTL={isAr}
+          forceLtrInput
+          leadingIcon={<Phone size={18} color={palette.primary} />}
+          containerStyle={{ marginBottom: 4 }}
+        />
+      </View>
 
-        {/* أزرار الحفظ والإلغاء */}
-        <View className="mt-8 mb-6 space-y-3">
-          <Button
-            className="bg-civic-deep rounded-2xl py-3.5 flex-row justify-center items-center"
-            onPress={handleUpdateProfile}
-            isDisabled={loading}
-          >
-            <Save size={20} color="#FFF" />
-            <Button.Label className="text-white text-base font-bold ml-2">
-              {loading ? (isAr ? 'جاري الحفظ...' : 'Saving...') : (isAr ? 'حفظ التغيرات' : 'Save Changes')}
-            </Button.Label>
-          </Button>
+      <CivicButton
+        label={loading ? (isAr ? 'جاري الحفظ...' : 'Saving...') : isAr ? 'حفظ التغييرات' : 'Save Changes'}
+        onPress={() => void handleUpdateProfile()}
+        loading={loading}
+        isRTL={isAr}
+        icon={<Save size={17} color="#FFFFFF" />}
+      />
 
-          <Button
-            variant="ghost"
-            className="mt-2 rounded-2xl py-3 flex-row justify-center items-center"
-            onPress={() => router.back()}
-          >
-            <Button.Label className="text-gray-600 font-medium">
-              {isAr ? 'إلغاء' : 'Cancel'}
-            </Button.Label>
-          </Button>
-        </View>
-
-      </ScrollView>
+      <CivicButton
+        label={isAr ? 'إلغاء' : 'Cancel'}
+        variant="ghost"
+        onPress={() => router.back()}
+        style={{ marginTop: 8 }}
+      />
     </Screen>
   );
 }

@@ -1,34 +1,47 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+
 import { SafeAreaView } from '@/components/ui/primitives/SafeAreaView';
+import { useAppTheme } from '@/lib/ThemeContext';
 
 export function Screen({
   children,
   scroll = true,
   footer,
 }: PropsWithChildren<{ scroll?: boolean; footer?: ReactNode }>) {
+  const { palette } = useAppTheme();
+
   const body = scroll ? (
     <ScrollView
-      className="flex-1"
-      contentContainerClassName="px-5 pb-8"
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 }}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
       {children}
     </ScrollView>
   ) : (
-    <View className="flex-1">{children}</View>
+    <View style={{ flex: 1, paddingHorizontal: 20 }}>{children}</View>
   );
 
   return (
-    <SafeAreaView className="bg-background flex-1" edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
       <KeyboardAvoidingView
-        className="flex-1"
+        style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {body}
         {footer ? (
-          <View className="border-border bg-background pb-safe-or-4 border-t px-5 pt-3">
+          <View
+            style={{
+              borderTopWidth: 1,
+              borderTopColor: palette.border,
+              backgroundColor: palette.surface,
+              paddingHorizontal: 20,
+              paddingTop: 12,
+              paddingBottom: 16,
+            }}
+          >
             {footer}
           </View>
         ) : null}

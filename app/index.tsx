@@ -3,8 +3,11 @@ import { View, ActivityIndicator } from 'react-native';
 import { Redirect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { useAppTheme } from '@/lib/ThemeContext';
+
 export default function Index() {
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState<boolean | null>(null);
+  const { palette } = useAppTheme();
 
   useEffect(() => {
     async function checkOnboardingStatus() {
@@ -22,8 +25,8 @@ export default function Index() {
   // شاشة تحميل بسيطة أثناء قراءة الـ Memory
   if (hasSeenOnboarding === null) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F1F5F9' }}>
-        <ActivityIndicator size="large" color="#1E3A8A" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: palette.background }}>
+        <ActivityIndicator size="large" color={palette.primary} />
       </View>
     );
   }

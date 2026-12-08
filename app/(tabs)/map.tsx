@@ -1,21 +1,27 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
-import { BottomSheet, Button, Typography } from 'heroui-native';
+import { Text, View } from 'react-native';
+import { BottomSheet } from 'heroui-native';
 import { router } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 
 import MapView, { type MapMarker } from '@/components/MapView';
 import { AppHeader } from '@/components/civic/AppHeader';
+import { CivicButton } from '@/components/civic/CivicButton';
 import { StatusBadge } from '@/components/civic/StatusBadge';
 import { SafeAreaView } from '@/components/ui/primitives/SafeAreaView';
 import { NEW_CAIRO_REGION, SEVERITY_COLORS, type CivicReport } from '@/lib/civicguard-data';
 import { useCivicGuard } from '@/lib/civicguard-store';
 import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { localizeStatus } from '@/lib/rtl';
+import { FONTS, RADII, createShadow } from '@/lib/theme';
 
 export default function IssuesMapScreen() {
   const { reports } = useCivicGuard();
   const [selected, setSelected] = useState<CivicReport | null>(null);
   const { lang } = useLanguage();
+  const { palette } = useAppTheme();
+  const isRTL = lang === 'ar';
 
   const t = {
     ar: {
@@ -62,27 +68,65 @@ export default function IssuesMapScreen() {
   );
 
   return (
-    <SafeAreaView className="bg-background flex-1" edges={['top']}>
-      <View className="px-5">
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top']}>
+      <View style={{ paddingHorizontal: 20 }}>
         <AppHeader title={t.title} eyebrow={t.eyebrow} />
       </View>
-      
-      {/* مستويات الخطورة */}
-      <View className="mx-5 mb-4 flex-row gap-2 flex-wrap">
+
+      {/* Severity Legend */}
+      <View
+        style={{
+          marginHorizontal: 20,
+          marginBottom: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          borderRadius: RADII.md,
+          backgroundColor: palette.surface,
+          borderWidth: 1,
+          borderColor: palette.border,
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          flexWrap: 'wrap',
+          gap: 14,
+        }}
+      >
         {(['Low', 'Medium', 'High', 'Critical'] as const).map((level) => (
-          <View key={level} className="flex-row items-center gap-1.5">
+          <View
+            key={level}
+            style={{
+              flexDirection: isRTL ? 'row-reverse' : 'row',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
             <View
-              className="size-2.5 rounded-full"
-              style={{ backgroundColor: SEVERITY_COLORS[level] }}
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: 5,
+                backgroundColor: SEVERITY_COLORS[level],
+              }}
             />
-            <Typography.Paragraph className="text-muted text-[10px]">
+            <Text style={{ color: palette.textSecondary, fontSize: 11.5, fontFamily: FONTS.semibold }}>
               {t.levels[level]}
-            </Typography.Paragraph>
+            </Text>
           </View>
         ))}
       </View>
 
-      <View className="border-border mx-5 flex-1 overflow-hidden rounded-[28px] border">
+      <View
+        style={[
+          {
+            marginHorizontal: 20,
+            flex: 1,
+            overflow: 'hidden',
+            borderRadius: RADII.card,
+            borderWidth: 1,
+            borderColor: palette.border,
+            backgroundColor: palette.surfaceSubtle,
+          },
+          createShadow('card', palette.shadowColor),
+        ]}
+      >
         <MapView
           initialRegion={NEW_CAIRO_REGION}
           markers={markers}
@@ -92,11 +136,29 @@ export default function IssuesMapScreen() {
         />
       </View>
 
-      <View className="bg-surface mx-5 my-3 flex-row items-center justify-center gap-2 rounded-full py-2">
-        <MapPin size={14} color="#167A62" />
-        <Typography.Paragraph className="text-muted text-xs">
+      <View
+        style={[
+          {
+            backgroundColor: palette.surface,
+            borderWidth: 1,
+            borderColor: palette.border,
+            marginHorizontal: 20,
+            marginVertical: 12,
+            flexDirection: isRTL ? 'row-reverse' : 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8,
+            borderRadius: RADII.pill,
+            paddingVertical: 9,
+            paddingHorizontal: 14,
+          },
+          createShadow('card', palette.shadowColor),
+        ]}
+      >
+        <MapPin size={14} color={palette.primary} />
+        <Text style={{ color: palette.textSecondary, fontSize: 12, fontFamily: FONTS.medium }}>
           {t.tapPrompt}
-        </Typography.Paragraph>
+        </Text>
       </View>
 
       <BottomSheet
@@ -109,26 +171,64 @@ export default function IssuesMapScreen() {
           <BottomSheet.Overlay />
           <BottomSheet.Content>
             {selected ? (
-              <View className="gap-4 px-1 pb-3">
-                <View className="flex-row items-start justify-between">
-                  <View>
-                    <BottomSheet.Title>{selected.category}</BottomSheet.Title>
-                    <BottomSheet.Description>{selected.id}</BottomSheet.Description>
+              <View style={{ gap: 14, paddingHorizontal: 4, paddingBottom: 14 }}>
+                <View
+                  style={{
+                    flexDirection: isRTL ? 'row-reverse' : 'row',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+                    <Text
+                      style={{
+                        fontSize: 17,
+                        fontFamily: FONTS.bold,
+                        color: palette.heading,
+                        textAlign: isRTL ? 'right' : 'left',
+                      }}
+                    >
+                      {selected.category}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontFamily: FONTS.semibold,
+                        color: palette.primary,
+                        marginTop: 2,
+                      }}
+                    >
+                      {selected.id}
+                    </Text>
                   </View>
                   <StatusBadge value={selected.severity} type="severity" />
                 </View>
-                <View className="bg-default flex-row rounded-2xl p-4">
-                  <Info label={t.distanceLabel} value={selected.distance} />
-                  <Info label={t.statusLabel} value={selected.status} />
-                </View>
-                <Button
-                  onPress={() => {
-                    setSelected(null);
-                    router.push({ pathname: '/reports/[id]', params: { id: selected.id } });
+
+                <View
+                  style={{
+                    backgroundColor: palette.surfaceSubtle,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    borderRadius: RADII.md,
+                    padding: 14,
+                    flexDirection: isRTL ? 'row-reverse' : 'row',
+                    gap: 12,
                   }}
                 >
-                  <Button.Label>{t.viewReportBtn}</Button.Label>
-                </Button>
+                  <Info label={t.distanceLabel} value={selected.distance} isRTL={isRTL} />
+                  <Info label={t.statusLabel} value={localizeStatus(selected.status, lang)} isRTL={isRTL} />
+                </View>
+
+                <CivicButton
+                  label={t.viewReportBtn}
+                  onPress={() => {
+                    const targetId = selected.id;
+                    setSelected(null);
+                    router.push({ pathname: '/reports/[id]', params: { id: targetId } });
+                  }}
+                  isRTL={isRTL}
+                />
               </View>
             ) : null}
           </BottomSheet.Content>
@@ -138,11 +238,16 @@ export default function IssuesMapScreen() {
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Info({ label, value, isRTL }: { label: string; value: string; isRTL: boolean }) {
+  const { palette } = useAppTheme();
   return (
-    <View className="flex-1">
-      <Typography.Paragraph className="text-muted text-xs">{label}</Typography.Paragraph>
-      <Typography.Paragraph className="mt-1 text-sm font-semibold">{value}</Typography.Paragraph>
+    <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+      <Text style={{ color: palette.textMuted, fontSize: 11.5, fontFamily: FONTS.medium }}>
+        {label}
+      </Text>
+      <Text style={{ color: palette.heading, marginTop: 4, fontSize: 13.5, fontFamily: FONTS.bold }}>
+        {value}
+      </Text>
     </View>
   );
 }

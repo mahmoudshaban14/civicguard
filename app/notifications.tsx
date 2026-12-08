@@ -1,14 +1,17 @@
-import { View, ScrollView, Text } from 'react-native';
-import { Typography } from 'heroui-native';
-import { Bell, CheckCircle2, Clock3, ShieldAlert, Award } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { Award, Bell, CheckCircle2, Clock3, ShieldAlert } from 'lucide-react-native';
+
 import { AppHeader } from '@/components/civic/AppHeader';
 import { Screen } from '@/components/civic/Screen';
 import { useCivicGuard } from '@/lib/civicguard-store';
 import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { BRAND, FONTS, RADII, createShadow } from '@/lib/theme';
 
 export default function NotificationsScreen() {
   const { notifications } = useCivicGuard();
   const { lang } = useLanguage();
+  const { palette } = useAppTheme();
 
   const isAr = lang === 'ar';
 
@@ -16,90 +19,181 @@ export default function NotificationsScreen() {
     <Screen>
       <AppHeader
         title={isAr ? 'الإشعارات والتنبيهات' : 'Notifications'}
-        eyebrow={isAr ? 'تحديثات مباشرة' : 'UPDATES'}
+        eyebrow={isAr ? 'تحديثات مباشرة' : 'LIVE UPDATES'}
         showBack
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} className="px-1 pt-2">
-        <View className="gap-3 mb-8">
-          {notifications.map((item: any) => {
-            // استخراج وتحديد البيانات الإضافية إذا توفرت
-            const priority = isAr ? item.priorityAr || item.priority : item.priorityEn || item.priority;
-            const estimate = isAr ? item.timeEstimateAr || item.timeEstimate : item.timeEstimateEn || item.timeEstimate;
-            const title = isAr ? item.titleAr || 'تحديث جديد للبلاغ' : item.titleEn || 'Report update';
+      <View style={{ gap: 12, paddingTop: 4 }}>
+        {notifications.map((item) => {
+          const priority = isAr
+            ? item.priorityAr || item.priorityEn
+            : item.priorityEn || item.priorityAr;
+          const estimate = isAr
+            ? item.timeEstimateAr || item.timeEstimateEn
+            : item.timeEstimateEn || item.timeEstimateAr;
+          const title = isAr
+            ? item.titleAr || 'تحديث جديد للبلاغ'
+            : item.titleEn || 'Report update';
+          const body = isAr ? item.text : item.textEn || item.text;
 
-            return (
+          const iconBg =
+            item.type === 'ai_block'
+              ? palette.dangerSoft
+              : item.type === 'reward'
+                ? palette.warningSoft
+                : item.read
+                  ? palette.surfaceSubtle
+                  : palette.primarySoft;
+
+          return (
+            <View
+              key={item.id}
+              style={[
+                {
+                  backgroundColor: item.read ? palette.surface : palette.surface,
+                  borderColor: item.read ? palette.border : palette.primarySoftBorder,
+                  borderWidth: 1,
+                  borderRadius: RADII.card,
+                  padding: 15,
+                  flexDirection: isAr ? 'row-reverse' : 'row',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                },
+                createShadow('card', palette.shadowColor),
+              ]}
+            >
               <View
-                key={item.id}
-                className={`border-border bg-surface flex-row rounded-3xl border p-4 shadow-sm ${
-                  isAr ? 'flex-row-reverse' : ''
-                }`}
+                style={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: RADII.md,
+                  backgroundColor: iconBg,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
               >
-                {/* الأيقونة الجانبية */}
-                <View
-                  className={`size-11 items-center justify-center rounded-2xl ${
-                    item.read ? 'bg-default' : 'bg-civic-mint'
-                  } ${isAr ? 'ml-3' : 'mr-3'}`}
-                >
-                  {item.type === 'ai_block' ? (
-                    <ShieldAlert size={20} color="#E11D48" />
-                  ) : item.type === 'reward' ? (
-                    <Award size={20} color="#D97706" />
-                  ) : item.read ? (
-                    <CheckCircle2 size={20} color="#65736F" />
-                  ) : (
-                    <Bell size={20} color="#167A62" />
-                  )}
-                </View>
-
-                {/* التفاصيل والوصف */}
-                <View className={`flex-1 ${isAr ? 'items-end' : 'items-start'}`}>
-                  <Typography.Paragraph className={`text-sm font-bold text-slate-900 ${isAr ? 'text-right' : 'text-left'}`}>
-                    {title}
-                  </Typography.Paragraph>
-
-                  <Typography.Paragraph className={`text-muted mt-1 text-sm leading-5 ${isAr ? 'text-right' : 'text-left'}`}>
-                    {item.text}
-                  </Typography.Paragraph>
-
-                  {/* وقت البلاغ */}
-                  <View className={`mt-2 flex-row items-center ${isAr ? 'flex-row-reverse' : ''}`}>
-                    <Clock3 size={12} color="#65736F" />
-                    <Typography.Paragraph className={`text-muted text-xs ${isAr ? 'mr-1' : 'ml-1'}`}>
-                      {item.time}
-                    </Typography.Paragraph>
-                  </View>
-
-                  {/* درجة الأولوية لو موجودة */}
-                  {priority && (
-                    <View className={`mt-2 flex-row items-center ${isAr ? 'flex-row-reverse' : ''}`}>
-                      <View className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200">
-                        <Text className="text-[10.5px] font-bold text-slate-700">
-                          {priority}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {/* وقت التنفيذ المتوقع SLA لو متوفر */}
-                  {estimate && (
-                    <View className={`mt-2 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-xl w-full ${isAr ? 'items-end' : 'items-start'}`}>
-                      <Text className="text-[11px] font-semibold color-blue-800">
-                        {estimate}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {/* نقطة الإشعار غير المقروء */}
-                {!item.read && (
-                  <View className={`bg-civic mt-1 size-2 rounded-full ${isAr ? 'mr-2' : 'ml-2'}`} />
+                {item.type === 'ai_block' ? (
+                  <ShieldAlert size={20} color={BRAND.danger} />
+                ) : item.type === 'reward' ? (
+                  <Award size={20} color={BRAND.warning} />
+                ) : item.read ? (
+                  <CheckCircle2 size={20} color={palette.textMuted} />
+                ) : (
+                  <Bell size={20} color={palette.primary} />
                 )}
               </View>
-            );
-          })}
-        </View>
-      </ScrollView>
+
+              <View style={{ flex: 1, alignItems: isAr ? 'flex-end' : 'flex-start' }}>
+                <Text
+                  style={{
+                    fontSize: 14.5,
+                    fontFamily: FONTS.bold,
+                    color: palette.heading,
+                    textAlign: isAr ? 'right' : 'left',
+                  }}
+                >
+                  {title}
+                </Text>
+
+                <Text
+                  style={{
+                    color: palette.textSecondary,
+                    marginTop: 4,
+                    fontSize: 13,
+                    fontFamily: FONTS.regular,
+                    lineHeight: 19,
+                    textAlign: isAr ? 'right' : 'left',
+                  }}
+                >
+                  {body}
+                </Text>
+
+                <View
+                  style={{
+                    marginTop: 8,
+                    flexDirection: isAr ? 'row-reverse' : 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <Clock3 size={12} color={palette.textMuted} />
+                  <Text
+                    style={{
+                      color: palette.textMuted,
+                      fontSize: 11.5,
+                      fontFamily: FONTS.medium,
+                    }}
+                  >
+                    {item.time}
+                  </Text>
+                </View>
+
+                {priority ? (
+                  <View
+                    style={{
+                      marginTop: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderRadius: RADII.pill,
+                      backgroundColor: palette.surfaceSubtle,
+                      borderWidth: 1,
+                      borderColor: palette.border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontFamily: FONTS.bold,
+                        color: palette.textLabel,
+                      }}
+                    >
+                      {priority}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {estimate ? (
+                  <View
+                    style={{
+                      marginTop: 8,
+                      backgroundColor: palette.primarySoft,
+                      borderWidth: 1,
+                      borderColor: palette.primarySoftBorder,
+                      paddingHorizontal: 11,
+                      paddingVertical: 7,
+                      borderRadius: RADII.input,
+                      width: '100%',
+                      alignItems: isAr ? 'flex-end' : 'flex-start',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11.5,
+                        fontFamily: FONTS.bold,
+                        color: palette.primarySoftText,
+                      }}
+                    >
+                      {estimate}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {!item.read ? (
+                <View
+                  style={{
+                    marginTop: 5,
+                    width: 8,
+                    height: 8,
+                    borderRadius: 4,
+                    backgroundColor: palette.primary,
+                  }}
+                />
+              ) : null}
+            </View>
+          );
+        })}
+      </View>
     </Screen>
   );
 }
