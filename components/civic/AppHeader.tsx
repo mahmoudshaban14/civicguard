@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
-import { ArrowLeft } from 'lucide-react-native';
-import { Typography } from 'heroui-native';
+import { Pressable, Text, View } from 'react-native';
+import { ArrowLeft, ArrowRight } from 'lucide-react-native';
+
+import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
 import { goBackOrReplace } from '@/lib/navigation';
+import { FONTS, RADII, createShadow } from '@/lib/theme';
 
 export function AppHeader({
   title,
@@ -15,34 +18,88 @@ export function AppHeader({
   title: string;
   eyebrow?: string;
   action?: ReactNode;
+  /** Alias used by routed screens to request the back affordance. */
   back?: boolean;
   /** Alias used by routed screens to request the back affordance. */
   showBack?: boolean;
   /** Alias used by detail screens for a trailing header element. */
   right?: ReactNode;
 }) {
+  const { lang } = useLanguage();
+  const { palette } = useAppTheme();
+  const isRTL = lang === 'ar';
+  const hasBack = back || showBack;
+  const trailing = right ?? action;
+
   return (
-    <View className="mb-5 flex-row items-center gap-3 pt-3">
-      {back || showBack ? (
+    <View
+      style={{
+        marginBottom: 18,
+        paddingTop: 10,
+        flexDirection: isRTL ? 'row-reverse' : 'row',
+        alignItems: 'center',
+        gap: 12,
+      }}
+    >
+      {hasBack ? (
         <Pressable
-          accessibilityLabel="Go back"
+          accessibilityLabel={isRTL ? 'رجوع' : 'Go back'}
           onPress={() => goBackOrReplace('/(tabs)')}
-          className="bg-surface size-10 items-center justify-center rounded-full"
+          style={({ pressed }) => [
+            {
+              width: 40,
+              height: 40,
+              borderRadius: RADII.md,
+              backgroundColor: palette.surface,
+              borderWidth: 1,
+              borderColor: palette.border,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? 0.78 : 1,
+            },
+            createShadow('card', palette.shadowColor),
+          ]}
         >
-          <ArrowLeft size={20} color="#12362F" />
+          {isRTL ? (
+            <ArrowRight size={19} color={palette.heading} strokeWidth={2.1} />
+          ) : (
+            <ArrowLeft size={19} color={palette.heading} strokeWidth={2.1} />
+          )}
         </Pressable>
       ) : null}
-      <View className="flex-1">
+
+      <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
         {eyebrow ? (
-          <Typography.Paragraph className="text-accent mb-0.5 text-xs font-semibold">
+          <Text
+            style={{
+              color: palette.primary,
+              fontSize: 10.5,
+              fontFamily: FONTS.extrabold,
+              letterSpacing: isRTL ? 0 : 1.4,
+              textTransform: isRTL ? 'none' : 'uppercase',
+              marginBottom: 3,
+              textAlign: isRTL ? 'right' : 'left',
+            }}
+          >
             {eyebrow}
-          </Typography.Paragraph>
+          </Text>
         ) : null}
-        <Typography.Heading type="h3" className="text-foreground">
+
+        <Text
+          style={{
+            color: palette.heading,
+            fontSize: 22,
+            fontFamily: FONTS.extrabold,
+            letterSpacing: isRTL ? 0 : -0.5,
+            lineHeight: 28,
+            textAlign: isRTL ? 'right' : 'left',
+          }}
+        >
           {title}
-        </Typography.Heading>
+        </Text>
       </View>
-      {right ?? action}
+
+      {trailing ? <View>{trailing}</View> : null}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 
 export const listReportsQuerySchema = z.object({
   mine: z
@@ -55,4 +55,3 @@ export const nearbyReportsQuerySchema = z.object({
 });
 
 export type NearbyReportsQuery = z.infer<typeof nearbyReportsQuerySchema>;
-

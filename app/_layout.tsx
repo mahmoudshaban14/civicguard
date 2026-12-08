@@ -7,13 +7,13 @@ import {
   Inter_500Medium,
   Inter_600SemiBold,
   Inter_700Bold,
+  Inter_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/inter';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform, View, ActivityIndicator } from 'react-native';
 import { useEffect, useState } from 'react';
 import { HeroUINativeProvider } from 'heroui-native';
-import { Uniwind } from 'uniwind';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ErrorBoundary as ExpoErrorBoundary,
@@ -30,6 +30,7 @@ import { reportErrorToParent } from '@/lib/reportPreviewError';
 import { InstallPrompt } from '@/components/InstallPrompt';
 import { CivicGuardProvider } from '@/lib/civicguard-store';
 import { LanguageProvider } from '@/lib/LanguageContext';
+import { ThemeProvider, useAppTheme } from '@/lib/ThemeContext';
 import { supabase } from '@/lib/supabase';
 
 function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -44,9 +45,21 @@ function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export { ErrorBoundary };
 
-Uniwind.setTheme('light');
-
 void SplashScreen.preventAutoHideAsync();
+
+function RootStack() {
+  const { palette } = useAppTheme();
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background } }}>
+      <Stack.Screen name="onboarding" />
+      <Stack.Screen name="auth/login" />
+      <Stack.Screen name="auth/sign-up" />
+      <Stack.Screen name="auth/forgot-password" />
+      <Stack.Screen name="(tabs)" />
+    </Stack>
+  );
+}
 
 export default function RootLayout() {
   const [session, setSession] = useState<any>(null);
@@ -60,6 +73,7 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    Inter_800ExtraBold,
   });
 
   useEffect(() => {
@@ -88,13 +102,15 @@ export default function RootLayout() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // توجيه ذكي بدون تكرار اللوب
+  // توجيه ذكي بدون تكرار اللوب مع استثناء شاشة استعادة كلمة المرور
   useEffect(() => {
     if (isAuthLoading || hasSeenOnboarding === null || (!loaded && !error)) return;
 
     const currentSegment = segments[0];
+    const subSegment = segments[1];
     const inAuthGroup = currentSegment === 'auth';
     const inOnboarding = currentSegment === 'onboarding';
+    const isForgotPassword = inAuthGroup && subSegment === 'forgot-password';
 
     if (!session) {
       if (!hasSeenOnboarding && !inOnboarding && !inAuthGroup) {
@@ -103,6 +119,10 @@ export default function RootLayout() {
         router.replace('/auth/login');
       }
     } else if (session && (inAuthGroup || inOnboarding)) {
+      // 🔴 استثناء: إذا كان المستخدم داخل شاشة نسيت كلمة المرور لإكمال التعيين، لا يتم توجيهه تلقائياً للـ Tabs
+      if (isForgotPassword) {
+        return;
+      }
       router.replace('/(tabs)');
     }
   }, [session, isAuthLoading, hasSeenOnboarding, loaded, error, segments, router]);
@@ -140,7 +160,7 @@ export default function RootLayout() {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href =
-          'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
+          'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
         link.crossOrigin = 'anonymous';
         document.head.appendChild(link);
       }
@@ -183,8 +203,8 @@ export default function RootLayout() {
 
   if ((!loaded && !error) || isAuthLoading || hasSeenOnboarding === null) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F1F5F9' }}>
-        <ActivityIndicator size="large" color="#1E3A8A" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FB' }}>
+        <ActivityIndicator size="large" color="#3478F6" />
       </View>
     );
   }
@@ -192,17 +212,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <HeroUINativeProvider>
-        <LanguageProvider>
-          <CivicGuardProvider>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F6FAF8' } }}>
-              <Stack.Screen name="onboarding" />
-              <Stack.Screen name="auth/login" />
-              <Stack.Screen name="auth/sign-up" />
-              <Stack.Screen name="(tabs)" />
-            </Stack>
-            <InstallPrompt />
-          </CivicGuardProvider>
-        </LanguageProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <CivicGuardProvider>
+              <RootStack />
+              <InstallPrompt />
+            </CivicGuardProvider>
+          </LanguageProvider>
+        </ThemeProvider>
       </HeroUINativeProvider>
     </GestureHandlerRootView>
   );

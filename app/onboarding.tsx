@@ -1,53 +1,80 @@
-import React, { useState, useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
   Dimensions,
-  SafeAreaView,
+  FlatList,
   Platform,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Camera, ShieldCheck, HeartHandshake, ArrowRight } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Camera, Globe, HeartHandshake, ShieldCheck } from 'lucide-react-native';
+
+import { SafeAreaView } from '@/components/ui/primitives/SafeAreaView';
+import { BrandMark } from '@/components/civic/BrandMark';
+import { CivicButton } from '@/components/civic/CivicButton';
+import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { BRAND, FONTS, RADII, createShadow } from '@/lib/theme';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const SLIDES = [
   {
     id: '1',
-    title: 'وثّق المشكلة في ثوانٍ',
+    eyebrowAr: 'توثيق ذكي وسريع',
+    eyebrowEn: 'INSTANT AI CAPTURE',
+    titleAr: 'وثّق المشكلة في ثوانٍ',
     titleEn: 'Report Issues Instantly',
-    description: 'التقط صورة للخلل أو الخطر في منطقتك وسيقوم النظام بتحديد الموقع تلقائياً.',
+    descAr: 'التقط صورة للخلل أو الخطر في منطقتك وسيقوم النظام بتحديد الموقع وتحليل البلاغ تلقائياً.',
+    descEn: 'Capture any civic hazard in your neighborhood and let AI classify it with your exact GPS coordinates.',
     icon: Camera,
-    color: '#2563EB',
-    bgColor: '#EFF6FF',
+    accent: BRAND.blue,
+    softBg: '#EAF2FF',
+    softBgDark: '#18365B',
+    softBorder: '#BFDBFE',
+    softBorderDark: '#315B8B',
   },
   {
     id: '2',
-    title: 'صوتك يصل للجهة المختصة',
+    eyebrowAr: 'توجيه مباشر للجهات',
+    eyebrowEn: 'DIRECT MUNICIPAL ROUTING',
+    titleAr: 'صوتك يصل للجهة المختصة',
     titleEn: 'Direct to Authorities',
-    description: 'توجيه بلاغك مباشرة لفرق المتابعة والسلامة مع إمكانية تتبع حالة الطلب.',
+    descAr: 'يتم توجيه بلاغك مباشرة لإدارة الصيانة المختصة مع متابعة لحظية لحالة الطلب حتى الحل.',
+    descEn: 'Reports route directly to the responsible municipal department with live status updates until resolution.',
     icon: ShieldCheck,
-    color: '#0D5C46',
-    bgColor: '#ECFDF5',
+    accent: BRAND.teal,
+    softBg: '#E8F8F0',
+    softBgDark: '#11332B',
+    softBorder: '#BFE6CC',
+    softBorderDark: '#1F5C4D',
   },
   {
     id: '3',
-    title: 'معاً لبناء مجتمع أفضل',
+    eyebrowAr: 'شراكة مجتمعية',
+    eyebrowEn: 'CIVIC COLLABORATION',
+    titleAr: 'معاً لبناء مدينة أفضل',
     titleEn: 'Shape Your City Future',
-    description: 'مشاركتك ووعيك هما الأساس في تطوير المدينة والحفاظ على أمانها.',
+    descAr: 'مشاركتك الفعالة تساعد في تحسين البنية التحتية والارتقاء بمستوى الخدمات والأمان العام.',
+    descEn: 'Your participation accelerates infrastructure maintenance and keeps neighborhoods safe and well-lit.',
     icon: HeartHandshake,
-    color: '#D97706',
-    bgColor: '#FFFBEB',
+    accent: BRAND.navy,
+    softBg: '#EEF2FB',
+    softBgDark: '#1B2D4B',
+    softBorder: '#D7E3FC',
+    softBorderDark: '#344F7A',
   },
 ];
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const { lang, toggleLanguage } = useLanguage();
+  const { palette, isDark } = useAppTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
+  const isRTL = lang === 'ar';
 
   const finishOnboarding = async () => {
     try {
@@ -55,7 +82,6 @@ export default function OnboardingScreen() {
     } catch (e) {
       console.error('Error saving onboarding state:', e);
     }
-    // التوجيه المباشر لشاشة تسجيل الدخول
     router.replace('/auth/login');
   };
 
@@ -72,18 +98,60 @@ export default function OnboardingScreen() {
     }
   };
 
+  const isLast = currentIndex === SLIDES.length - 1;
+
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
-      {/* زر تخطي */}
-      <View style={{ paddingHorizontal: 24, paddingTop: 16, flexDirection: 'row', justifyContent: 'flex-end', zIndex: 10 }}>
-        <TouchableOpacity onPress={() => void finishOnboarding()} style={{ padding: 8 }}>
-          <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 14 }}>
-            تخطي (Skip)
-          </Text>
-        </TouchableOpacity>
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.background }} edges={['top', 'bottom']}>
+      {/* Top Bar: Brand + Language + Skip */}
+      <View
+        style={{
+          paddingHorizontal: 22,
+          paddingTop: 14,
+          paddingBottom: 8,
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          zIndex: 10,
+        }}
+      >
+        <BrandMark
+          size={38}
+          withWordmark
+          subtitle={isRTL ? 'بوابة المواطن' : 'CITIZEN PORTAL'}
+          isRTL={isRTL}
+        />
+
+        <View style={{ flexDirection: isRTL ? 'row-reverse' : 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity
+            onPress={toggleLanguage}
+            activeOpacity={0.8}
+            style={{
+              backgroundColor: palette.surface,
+              borderWidth: 1,
+              borderColor: palette.border,
+              borderRadius: RADII.pill,
+              paddingVertical: 6,
+              paddingHorizontal: 11,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Globe size={13} color={palette.primary} />
+            <Text style={{ color: palette.heading, fontFamily: FONTS.bold, fontSize: 12 }}>
+              {isRTL ? 'EN' : 'عربي'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => void finishOnboarding()} style={{ paddingVertical: 6, paddingHorizontal: 8 }}>
+            <Text style={{ color: palette.textMuted, fontFamily: FONTS.bold, fontSize: 13 }}>
+              {isRTL ? 'تخطي' : 'Skip'}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* السلايدز */}
+      {/* Slides */}
       <FlatList
         ref={flatListRef}
         data={SLIDES}
@@ -103,77 +171,144 @@ export default function OnboardingScreen() {
         })}
         renderItem={({ item }) => {
           const IconComponent = item.icon;
-          return (
-            <View style={{ width: SCREEN_WIDTH, padding: 32, alignItems: 'center', justifyContent: 'center' }}>
-              <View
-                style={{
-                  width: 140,
-                  height: 140,
-                  borderRadius: 70,
-                  backgroundColor: item.bgColor,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: 40,
-                  borderWidth: 2,
-                  borderColor: item.color + '30',
-                }}
-              >
-                <IconComponent size={64} color={item.color} />
-              </View>
+          const badgeBg = isDark ? item.softBgDark : item.softBg;
+          const badgeBorder = isDark ? item.softBorderDark : item.softBorder;
+          const iconColor = isDark && item.accent === BRAND.navy ? '#9DC7FF' : item.accent;
 
-              <Text style={{ fontSize: 24, fontWeight: '800', color: '#0F172A', textAlign: 'center', marginBottom: 8 }}>
-                {item.title}
-              </Text>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: item.color, textAlign: 'center', marginBottom: 16 }}>
-                {item.titleEn}
-              </Text>
-              <Text style={{ fontSize: 14, color: '#64748B', textAlign: 'center', lineHeight: 22, paddingHorizontal: 10 }}>
-                {item.description}
-              </Text>
+          return (
+            <View
+              style={{
+                width: SCREEN_WIDTH,
+                paddingHorizontal: 24,
+                justifyContent: 'center',
+                alignItems: 'center',
+              }}
+            >
+              <View
+                style={[
+                  {
+                    width: '100%',
+                    maxWidth: 400,
+                    backgroundColor: palette.surface,
+                    borderRadius: RADII.modal,
+                    borderWidth: 1,
+                    borderColor: palette.border,
+                    paddingVertical: 36,
+                    paddingHorizontal: 26,
+                    alignItems: 'center',
+                  },
+                  createShadow('auth', palette.shadowColor),
+                ]}
+              >
+                <View
+                  style={{
+                    width: 112,
+                    height: 112,
+                    borderRadius: 28,
+                    backgroundColor: badgeBg,
+                    borderWidth: 1.5,
+                    borderColor: badgeBorder,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginBottom: 24,
+                  }}
+                >
+                  <IconComponent size={50} color={iconColor} strokeWidth={1.9} />
+                </View>
+
+                <Text
+                  style={{
+                    fontSize: 10.5,
+                    fontFamily: FONTS.extrabold,
+                    color: iconColor,
+                    letterSpacing: isRTL ? 0 : 1.5,
+                    textTransform: isRTL ? 'none' : 'uppercase',
+                    marginBottom: 8,
+                    textAlign: 'center',
+                  }}
+                >
+                  {isRTL ? item.eyebrowAr : item.eyebrowEn}
+                </Text>
+
+                <Text
+                  style={{
+                    fontSize: 23,
+                    fontFamily: FONTS.extrabold,
+                    color: palette.heading,
+                    textAlign: 'center',
+                    marginBottom: 10,
+                    letterSpacing: isRTL ? 0 : -0.4,
+                  }}
+                >
+                  {isRTL ? item.titleAr : item.titleEn}
+                </Text>
+
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontFamily: FONTS.regular,
+                    color: palette.textSecondary,
+                    textAlign: 'center',
+                    lineHeight: 22,
+                  }}
+                >
+                  {isRTL ? item.descAr : item.descEn}
+                </Text>
+              </View>
             </View>
           );
         }}
       />
 
-      {/* الشريط السفلي */}
-      <View style={{ paddingHorizontal: 32, paddingBottom: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          {SLIDES.map((_, index) => (
-            <View
-              key={index}
-              style={{
-                height: 8,
-                borderRadius: 4,
-                backgroundColor: currentIndex === index ? '#1E3A8A' : '#CBD5E1',
-                width: currentIndex === index ? 24 : 8,
-                marginRight: 6,
+      {/* Bottom Controls */}
+      <View
+        style={{
+          paddingHorizontal: 26,
+          paddingBottom: 28,
+          paddingTop: 12,
+          flexDirection: isRTL ? 'row-reverse' : 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <View style={{ flexDirection: isRTL ? 'row-reverse' : 'row', alignItems: 'center', gap: 6 }}>
+          {SLIDES.map((slide, index) => (
+            <TouchableOpacity
+              key={slide.id}
+              onPress={() => {
+                setCurrentIndex(index);
+                flatListRef.current?.scrollToOffset({
+                  offset: index * SCREEN_WIDTH,
+                  animated: true,
+                });
               }}
-            />
+              hitSlop={8}
+            >
+              <View
+                style={{
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: currentIndex === index ? palette.primary : palette.inputBorder,
+                  width: currentIndex === index ? 26 : 8,
+                }}
+              />
+            </TouchableOpacity>
           ))}
         </View>
 
-        <TouchableOpacity
+        <CivicButton
+          label={isLast ? (isRTL ? 'ابدأ الآن' : 'Get Started') : (isRTL ? 'التالي' : 'Next')}
           onPress={handleNext}
-          activeOpacity={0.8}
-          style={{
-            backgroundColor: '#1E3A8A',
-            paddingVertical: 14,
-            paddingHorizontal: 24,
-            borderRadius: 16,
-            flexDirection: 'row',
-            alignItems: 'center',
-            shadowColor: '#1E3A8A',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.25,
-            shadowRadius: 8,
-            elevation: 4,
-          }}
-        >
-          <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 15, marginRight: 8 }}>
-            {currentIndex === SLIDES.length - 1 ? 'ابدأ الآن' : 'التالي'}
-          </Text>
-          <ArrowRight size={18} color="#FFFFFF" />
-        </TouchableOpacity>
+          isRTL={isRTL}
+          icon={
+            isRTL ? (
+              <ArrowLeft size={18} color="#FFFFFF" />
+            ) : (
+              <ArrowRight size={18} color="#FFFFFF" />
+            )
+          }
+          style={{ paddingHorizontal: 22 }}
+        />
       </View>
     </SafeAreaView>
   );

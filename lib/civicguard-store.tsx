@@ -174,16 +174,42 @@ export function CivicGuardProvider({ children }: PropsWithChildren) {
 
   const fetchReports = useCallback(async () => {
     try {
+      // 1. التثبت أولاً من وجود جلسة دخول (Session) مفعلة لمنع خطأ AuthSessionMissingError
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        setReports([]);
+        setLoading(false);
+        return;
+      }
+
+      // 2. طلب بيانات المستخدم فقط في حالة وجود الجلسة
       const {
         data: { user },
         error: userError,
       } = await supabase.auth.getUser();
+
       if (userError) {
+        if (
+          userError.name === 'AuthSessionMissingError' ||
+          userError.message?.includes('missing') ||
+          userError.message?.includes('Auth session missing')
+        ) {
+          setReports([]);
+          setLoading(false);
+          return;
+        }
         console.error('Error getting user:', userError);
         setFetchError(userError.message);
         return;
       }
-      if (!user) return;
+
+      if (!user) {
+        setLoading(false);
+        return;
+      }
 
       setLoading(true);
       setFetchError(null);
@@ -196,7 +222,7 @@ export function CivicGuardProvider({ children }: PropsWithChildren) {
 
       if (error) {
         console.error('Error fetching reports:', error);
-         setFetchError(error.message);
+        setFetchError(error.message);
       } else if (data) {
         const signedUrlMap = new Map<string, string>();
         const pathsToSign = data
@@ -251,8 +277,8 @@ export function CivicGuardProvider({ children }: PropsWithChildren) {
         setReports(formattedReports);
       }
     } catch (err) {
-        console.error('Fetch exception:', err);
-         setFetchError(err instanceof Error ? err.message : 'Unknown error');
+      console.error('Fetch exception:', err);
+      setFetchError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
       setLoading(false);
     }

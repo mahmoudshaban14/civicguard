@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 @import 'tailwindcss';
 @import 'uniwind';
@@ -57,15 +57,15 @@
     }
 
     @variant dark {
-      --background: #F5F7FB;
-      --foreground: #182230;
-      --surface: #FFFFFF;
-      --default: #E8EDF4;
+      --background: #0B1220;
+      --foreground: #E5EDF7;
+      --surface: #111C2E;
+      --default: #17263B;
       --accent: #3478F6;
       --accent-foreground: #FFFFFF;
-      --focus: #3478F6;
-      --border: #E8EDF4;
-      --muted: #8490A3;
+      --focus: #5795FF;
+      --border: #29384D;
+      --muted: #9AABC0;
       --success: #20A889;
       --warning: #F3A847;
       --danger: #D9534F;
@@ -75,9 +75,11 @@
 
 
 @theme {
-  --color-civic-deep: #12362f;
-  --color-civic-mint: #e6f3ee;
-  --color-civic-orange: #e05b35;
+  --color-civic: #3478F6;
+  --color-civic-deep: #17375F;
+  --color-civic-mint: #EAF2FF;
+  --color-civic-lime: #20A889;
+  --color-civic-orange: #F3A847;
 }
 
 @source './node_modules/heroui-native/lib';

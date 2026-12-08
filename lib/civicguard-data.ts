@@ -138,16 +138,16 @@ export const INITIAL_NOTIFICATIONS = [
 ];
 
 export const SEVERITY_COLORS: Record<Severity, string> = {
-  Low: '#16A074',
-  Medium: '#D79716',
-  High: '#E05B35',
-  Critical: '#C73545',
-  'Requires Review': '#74847F',
+  Low: '#20A889',
+  Medium: '#B08800',
+  High: '#F3A847',
+  Critical: '#D9534F',
+  'Requires Review': '#8490A3',
 };
 
 export const STATUS_COLORS: Record<ReportStatus, string> = {
-  Reported: '#3973D2',
-  Assigned: '#6D5BD0',
-  'In Progress': '#D79716',
-  Resolved: '#16A074',
+  Reported: '#3478F6',
+  Assigned: '#0369A1',
+  'In Progress': '#D46A00',
+  Resolved: '#20A889',
 };

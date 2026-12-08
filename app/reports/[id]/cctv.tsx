@@ -1,14 +1,23 @@
 import { useState } from 'react';
-import { Animated, View } from 'react-native';
-import { Button, Typography } from 'heroui-native';
+import { Animated, Text, View } from 'react-native';
 import { Camera, Check, Play, Radio, X } from 'lucide-react-native';
+
 import { AppHeader } from '@/components/civic/AppHeader';
+import { CivicButton } from '@/components/civic/CivicButton';
 import { Screen } from '@/components/civic/Screen';
+import { useLanguage } from '@/lib/LanguageContext';
+import { useAppTheme } from '@/lib/ThemeContext';
+import { BRAND, FONTS, RADII, createShadow } from '@/lib/theme';
 
 export default function CCTVScreen() {
-  const [status, setStatus] = useState('Available');
+  const { lang } = useLanguage();
+  const { palette } = useAppTheme();
+  const isRTL = lang === 'ar';
+
+  const [status, setStatus] = useState<'Available' | 'Incident Confirmed' | 'Rejected'>('Available');
   const [reviewing, setReviewing] = useState(false);
   const [scan] = useState(() => new Animated.Value(0));
+
   const review = () => {
     setReviewing(true);
     scan.setValue(0);
@@ -20,79 +29,209 @@ export default function CCTVScreen() {
       { iterations: 3 },
     ).start(() => setReviewing(false));
   };
+
+  const t = {
+    ar: {
+      title: 'التحقق عبر الكاميرات',
+      eyebrow: 'كاميرات البلدية · بث تجريبي',
+      camName: 'كاميرا قريبة · CAM-001',
+      distance: 'على بُعد 120 متر',
+      online: 'متصلة',
+      simBadge: 'محاكاة',
+      statusLabel: 'حالة التحقق',
+      statuses: {
+        Available: 'متاحة للفحص',
+        'Incident Confirmed': 'تم تأكيد البلاغ',
+        Rejected: 'مرفوض',
+      },
+      reviewing: 'جاري فحص التسجيل...',
+      reviewBtn: 'مراجعة التسجيل',
+      confirm: 'تأكيد',
+      reject: 'رفض',
+    },
+    en: {
+      title: 'Incident Verification',
+      eyebrow: 'CCTV · MUNICIPAL FEED',
+      camName: 'Nearby CCTV · CAM-001',
+      distance: '120m away',
+      online: 'Online',
+      simBadge: 'SIMULATION',
+      statusLabel: 'Verification Status',
+      statuses: {
+        Available: 'Available',
+        'Incident Confirmed': 'Incident Confirmed',
+        Rejected: 'Rejected',
+      },
+      reviewing: 'Reviewing Footage…',
+      reviewBtn: 'Review Footage',
+      confirm: 'Confirm',
+      reject: 'Reject',
+    },
+  }[lang];
+
   return (
     <Screen>
-      <AppHeader title="Incident Verification" eyebrow="CCTV · MUNICIPAL FEED" showBack />
-      <View className="border-border bg-surface mb-4 flex-row rounded-3xl border p-4">
-        <View className="bg-civic-mint mr-3 size-12 items-center justify-center rounded-2xl">
-          <Camera size={22} color="#167A62" />
+      <AppHeader title={t.title} eyebrow={t.eyebrow} showBack />
+
+      <View
+        style={[
+          {
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            borderWidth: 1,
+            borderRadius: RADII.card,
+            padding: 15,
+            marginBottom: 14,
+            flexDirection: isRTL ? 'row-reverse' : 'row',
+            alignItems: 'center',
+            gap: 12,
+          },
+          createShadow('card', palette.shadowColor),
+        ]}
+      >
+        <View
+          style={{
+            backgroundColor: palette.primarySoft,
+            width: 46,
+            height: 46,
+            borderRadius: RADII.md,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Camera size={22} color={palette.primarySoftText} />
         </View>
-        <View className="flex-1">
-          <Typography.Paragraph className="font-semibold">
-            Nearby CCTV · CAM-001
-          </Typography.Paragraph>
-          <Typography.Paragraph className="text-muted mt-1 text-sm">120m away</Typography.Paragraph>
+        <View style={{ flex: 1, alignItems: isRTL ? 'flex-end' : 'flex-start' }}>
+          <Text style={{ fontFamily: FONTS.bold, fontSize: 14.5, color: palette.heading }}>
+            {t.camName}
+          </Text>
+          <Text style={{ color: palette.textMuted, marginTop: 3, fontSize: 12.5, fontFamily: FONTS.medium }}>
+            {t.distance}
+          </Text>
         </View>
-        <View className="flex-row items-center">
-          <Radio size={14} color="#167A62" />
-          <Typography.Paragraph className="text-civic ml-1 text-xs font-semibold">
-            Online
-          </Typography.Paragraph>
+        <View
+          style={{
+            flexDirection: isRTL ? 'row-reverse' : 'row',
+            alignItems: 'center',
+            gap: 5,
+            backgroundColor: palette.tealSoft,
+            paddingHorizontal: 10,
+            paddingVertical: 5,
+            borderRadius: RADII.pill,
+          }}
+        >
+          <Radio size={13} color={palette.tealSoftText} />
+          <Text style={{ color: palette.tealSoftText, fontSize: 11.5, fontFamily: FONTS.bold }}>
+            {t.online}
+          </Text>
         </View>
       </View>
-      <View className="bg-civic-deep relative h-64 overflow-hidden rounded-[28px]">
-        <View className="absolute inset-0 items-center justify-center">
-          <Camera size={52} color="#48645D" />
-          <Typography.Paragraph className="mt-3 text-xs text-white/45">
+
+      <View
+        style={{
+          backgroundColor: BRAND.navyDeep,
+          borderRadius: RADII.card,
+          height: 240,
+          overflow: 'hidden',
+          position: 'relative',
+          borderWidth: 1,
+          borderColor: BRAND.navyActive,
+        }}
+      >
+        <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
+          <Camera size={48} color="#4A6B94" />
+          <Text style={{ marginTop: 10, fontSize: 11.5, fontFamily: FONTS.semibold, color: '#9EB2CD' }}>
             CAM-001 · MOCK STREET FEED
-          </Typography.Paragraph>
+          </Text>
         </View>
-        <View className="bg-danger/85 absolute top-4 left-4 rounded-lg px-2 py-1">
-          <Typography.Paragraph className="text-[10px] font-bold text-white">
-            SIMULATION
-          </Typography.Paragraph>
+
+        <View
+          style={{
+            position: 'absolute',
+            top: 14,
+            left: 14,
+            backgroundColor: BRAND.danger,
+            borderRadius: RADII.xs,
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+          }}
+        >
+          <Text style={{ fontSize: 10, fontFamily: FONTS.extrabold, color: '#FFFFFF' }}>
+            {t.simBadge}
+          </Text>
         </View>
+
         {reviewing ? (
           <Animated.View
             style={{
               transform: [
-                { translateY: scan.interpolate({ inputRange: [0, 1], outputRange: [0, 240] }) },
+                { translateY: scan.interpolate({ inputRange: [0, 1], outputRange: [0, 236] }) },
               ],
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 3,
+              backgroundColor: BRAND.blue,
             }}
-            className="bg-civic-lime absolute top-0 right-0 left-0 h-1"
           />
         ) : null}
-        <View className="absolute bottom-4 left-4">
-          <Typography.Paragraph className="font-mono text-xs text-white/70">
+
+        <View style={{ position: 'absolute', bottom: 14, left: 14 }}>
+          <Text style={{ fontSize: 11.5, fontFamily: FONTS.semibold, color: '#CBD5E1' }}>
             2026-04-21 10:42:16
-          </Typography.Paragraph>
+          </Text>
         </View>
       </View>
-      <View className="border-border bg-surface my-4 rounded-3xl border p-5">
-        <Typography.Paragraph className="text-muted text-xs">
-          Verification Status
-        </Typography.Paragraph>
-        <Typography.Heading type="h4" className="mt-1">
-          {status}
-        </Typography.Heading>
+
+      <View
+        style={[
+          {
+            backgroundColor: palette.surface,
+            borderColor: palette.border,
+            borderWidth: 1,
+            borderRadius: RADII.card,
+            padding: 18,
+            marginVertical: 14,
+            alignItems: isRTL ? 'flex-end' : 'flex-start',
+          },
+          createShadow('card', palette.shadowColor),
+        ]}
+      >
+        <Text style={{ color: palette.textMuted, fontSize: 12, fontFamily: FONTS.medium }}>
+          {t.statusLabel}
+        </Text>
+        <Text style={{ marginTop: 4, fontSize: 17, fontFamily: FONTS.bold, color: palette.heading }}>
+          {t.statuses[status]}
+        </Text>
       </View>
-      <Button className="mb-3" onPress={review} isDisabled={reviewing}>
-        <Play size={18} color="white" />
-        <Button.Label>{reviewing ? 'Reviewing Footage…' : 'Review Footage'}</Button.Label>
-      </Button>
-      <View className="flex-row gap-3">
-        <Button
+
+      <CivicButton
+        label={reviewing ? t.reviewing : t.reviewBtn}
+        onPress={review}
+        disabled={reviewing}
+        isRTL={isRTL}
+        icon={<Play size={16} color="#FFFFFF" />}
+        style={{ marginBottom: 10 }}
+      />
+
+      <View style={{ flexDirection: isRTL ? 'row-reverse' : 'row', gap: 10 }}>
+        <CivicButton
+          label={t.confirm}
           variant="secondary"
-          className="flex-1"
+          isRTL={isRTL}
+          icon={<Check size={17} color={BRAND.teal} />}
           onPress={() => setStatus('Incident Confirmed')}
-        >
-          <Check size={18} color="#167A62" />
-          <Button.Label>Confirm</Button.Label>
-        </Button>
-        <Button variant="secondary" className="flex-1" onPress={() => setStatus('Rejected')}>
-          <X size={18} color="#D34F4F" />
-          <Button.Label>Reject</Button.Label>
-        </Button>
+          style={{ flex: 1 }}
+        />
+        <CivicButton
+          label={t.reject}
+          variant="secondary"
+          isRTL={isRTL}
+          icon={<X size={17} color={BRAND.danger} />}
+          onPress={() => setStatus('Rejected')}
+          style={{ flex: 1 }}
+        />
       </View>
     </Screen>
   );
