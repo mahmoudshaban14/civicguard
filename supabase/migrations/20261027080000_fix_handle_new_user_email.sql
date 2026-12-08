@@ -1,4 +1,8 @@
-﻿-- Fix: handle_new_user was not storing email in profiles during sign-up.
+-- Fixed before first apply (2026-12-08): the Arabic-Indic digits were written as
+-- '\u0660...' text, which PostgreSQL does not read as digits, so national IDs and
+-- phones typed in Arabic digits would have been dropped. Restored the real digits
+-- (same as 20261025200543) and removed the byte-order mark at the top of the file.
+-- Fix: handle_new_user was not storing email in profiles during sign-up.
 -- We now explicitly set email = new.email inside handle_new_user.
 
 create or replace function public.handle_new_user()
@@ -17,7 +21,7 @@ begin
   );
 
   nid := nullif(regexp_replace(
-    translate(coalesce(new.raw_user_meta_data->>'national_id', ''), '0123456789\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669', '0123456789'),
+    translate(coalesce(new.raw_user_meta_data->>'national_id', ''), '٠١٢٣٤٥٦٧٨٩', '0123456789'),
     '[^0-9]', '', 'g'), '');
   if nid is not null and nid !~ '^[0-9]{14}$' then
     raise exception 'invalid national_id format';
@@ -30,7 +34,7 @@ begin
         new.raw_user_meta_data->>'phone',
         ''
       ),
-      '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669', '0123456789'
+      '٠١٢٣٤٥٦٧٨٩', '0123456789'
     ),
     '[^0-9]', '', 'g'
   );
